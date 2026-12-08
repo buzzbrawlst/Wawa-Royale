@@ -26921,6 +26921,10 @@ Game.boot().catch(e => {
         socket.on('peerLeft',()=>{removeRemote();setStatus('The other player left');});
         socket.on('playerState',receiveState);
         socket.on('buildPlaced',receiveBuild);
+        socket.on('buildDamaged',receiveBuildDamage);
+        socket.on('buildDestroyed',receiveBuildDestroyed);
+        socket.on('actorDamaged',receiveActorDamage);
+        socket.on('weaponFired',receiveWeaponFired);
         resolve(socket);
       };
       sc.onerror=()=>reject(new Error('Socket.IO client could not load'));
@@ -26931,7 +26935,7 @@ Game.boot().catch(e => {
     const O=window.OG;
     const gameMode=mode==='freebuild'?'playground':'boxfights';
     await O.Game.startMatch({mode:gameMode,bots:0,skipMatchmaking:true,skipIsland:true,noStorm:true,matchmakingTime:0});
-    O.Combat.enabled=false;
+    O.Combat.enabled=true;
     if(mode==='freebuild')O.Build.infiniteMats=true;
     setStatus(mode==='freebuild'?'Free Build room ready':'1v1 build room ready — online combat is not enabled');
     for(const id of (window.__onlinePending||[]))addRemote(id);
@@ -26960,7 +26964,7 @@ Game.boot().catch(e => {
   function sendState(){
     if(!roomCode||!socket||!socket.connected||!remote)return;
     const a=window.OG.Actors.player;if(!a)return;
-    socket.emit('playerState',{x:a.pos.x,y:a.pos.y,z:a.pos.z,yaw:a.yaw,pitch:a.pitch||0,state:a.state,crouch:a.crouch,sprinting:a.sprinting});
+    socket.emit('playerState',{x:a.pos.x,y:a.pos.y,z:a.pos.z,yaw:a.yaw,pitch:a.pitch||0,state:a.state,crouch:a.crouch,sprinting:a.sprinting,hp:a.hp,shield:a.shield,alive:a.alive});
   }
   function receiveState(msg){
     if(!roomCode||!remote||msg.from!==remoteId)return;
@@ -26969,6 +26973,33 @@ Game.boot().catch(e => {
     remote.yaw=d.yaw;remote.bodyYaw=d.yaw;remote.pitch=Number(d.pitch)||0;
     remote.crouch=!!d.crouch;remote.sprinting=!!d.sprinting;
     if(d.state&&['ground','knocked','dead','skydive','glide'].includes(d.state))remote.state=d.state;
+    if(Number.isFinite(d.hp))remote.hp=Math.max(0,Math.min(remote.maxHp,d.hp));
+    if(Number.isFinite(d.shield))remote.shield=Math.max(0,Math.min(remote.maxShield,d.shield));
+    if(typeof d.alive==='boolean')remote.alive=d.alive;
+  }
+  function buildData(piece){const b=piece&&piece.build;return b?{type:b.type,ix:b.ix,iy:b.iy,iz:b.iz,dir:b.dir,mat:b.mat,oy:b.oy}:null;}
+  function findRemoteBuild(b){
+    if(!b)return null;const list=window.OG.Build.list||[];
+    return list.find(p=>p&&p.build&&p.alive&&p.build.type===b.type&&p.build.ix===b.ix&&p.build.iy===b.iy&&p.build.iz===b.iz&&p.build.dir===b.dir)||null;
+  }
+  function receiveBuildDamage(msg){
+    if(!remote||!msg||msg.from!==remoteId)return;const d=msg.payload||{},piece=findRemoteBuild(d.build);
+    if(!piece||!Number.isFinite(d.amount)||d.amount<=0)return;
+    try{window.OG.Props.damage(piece,Math.min(1000,d.amount),{source:remote,type:'bullet',weapon:'Online'});}catch(e){}
+  }
+  function receiveBuildDestroyed(msg){
+    if(!remote||!msg||msg.from!==remoteId)return;const piece=findRemoteBuild((msg.payload||{}).build);
+    if(piece)try{window.OG.Props.destroy(piece,{source:remote,cause:'online'});}catch(e){}
+  }
+  function receiveActorDamage(msg){
+    if(!remote||!msg||msg.from!==remoteId)return;const d=msg.payload||{},me=window.OG.Actors.player;
+    if(!me||!Number.isFinite(d.amount)||d.amount<=0)return;
+    try{window.OG.Combat.damage(me,Math.min(200,d.amount),{source:remote,weapon:String(d.weapon||'Online weapon').slice(0,40),type:'bullet',head:!!d.head,point:new window.OG.THREE.Vector3(Number(d.x)||me.pos.x,Number(d.y)||me.pos.y,Number(d.z)||me.pos.z)});}catch(e){}
+  }
+  function receiveWeaponFired(msg){
+    if(!remote||!msg||msg.from!==remoteId)return;const d=msg.payload||{};
+    remote.trigger=true;remote.onlineFireT=window.OG.Loop.time;
+    remote.onlineWeapon=String(d.weapon||'').slice(0,32);
   }
   function receiveBuild(msg){
     if(!remote||!msg||msg.from!==remoteId)return;
@@ -26998,9 +27029,30 @@ Game.boot().catch(e => {
     toggle.onclick=()=>panel.style.display=panel.style.display==='none'?'block':'none';document.body.appendChild(toggle);
     window.OG.Events.on('buildPlaced',({piece,actor})=>{
       if(!roomCode||!socket||!socket.connected||actor!==window.OG.Actors.player||!piece?.build)return;
-      const b=piece.build;socket.emit('buildPlaced',{build:{type:b.type,ix:b.ix,iy:b.iy,iz:b.iz,dir:b.dir,mat:b.mat,oy:b.oy}});
+      socket.emit('buildPlaced',{build:buildData(piece)});
     });
-    window.OG.Loop.addSystem('onlinePlayerSync',dt=>{if(!roomCode)return;acc+=dt;if(acc>=0.05){acc=0;sendState();}},95);
+    window.OG.Events.on('propDamaged',ev=>{
+      if(!roomCode||!socket?.connected||ev?.info?.source!==window.OG.Actors.player||!ev.prop?.build||!(ev.amount>0))return;
+      socket.emit('buildDamaged',{build:buildData(ev.prop),amount:Math.min(1000,ev.amount)});
+    });
+    window.OG.Events.on('propDestroyed',ev=>{
+      if(!roomCode||!socket?.connected||!ev?.prop?.build)return;
+      // Damage events already reproduce ordinary breakage; this also covers structural collapses.
+      if(ev.info?.cause==='collapse'||ev.info?.cause==='online')return;
+      socket.emit('buildDestroyed',{build:buildData(ev.prop)});
+    });
+    window.OG.Events.on('actorDamaged',ev=>{
+      if(!roomCode||!socket?.connected||ev?.source!==window.OG.Actors.player||ev.target!==remote||!(ev.amount>0))return;
+      const p=ev.point||ev.target.pos;socket.emit('actorDamaged',{amount:Math.min(200,ev.amount),weapon:ev.weapon||'Weapon',head:!!ev.head,x:p.x,y:p.y,z:p.z});
+    });
+    window.OG.Events.on('weaponFired',ev=>{
+      if(!roomCode||!socket?.connected||ev?.actor!==window.OG.Actors.player)return;
+      socket.emit('weaponFired',{weapon:ev.weapon||'',x:ev.origin?.x||0,y:ev.origin?.y||0,z:ev.origin?.z||0});
+    });
+    window.OG.Loop.addSystem('onlinePlayerSync',dt=>{
+      if(!roomCode)return;acc+=dt;if(acc>=0.05){acc=0;sendState();}
+      if(remote&&remote.trigger&&window.OG.Loop.time-(remote.onlineFireT||0)>0.14)remote.trigger=false;
+    },95);
   }
   setTimeout(install,300);
 })();
