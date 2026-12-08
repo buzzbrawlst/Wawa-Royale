@@ -27048,6 +27048,114 @@ Game.boot().catch(e => {
 })();
 
 </script>
+
+<style id="wawa-mobile-style">
+@media (pointer:coarse), (max-width: 900px) {
+  html,body { overscroll-behavior:none; touch-action:none; }
+  #game-canvas { touch-action:none; }
+  #boot-loading .title { font-size:clamp(30px,8vw,64px); text-align:center; }
+  #boot-loading .bar { width:min(420px,78vw); }
+  #boot-loading .msg { font-size:14px; text-align:center; padding:0 16px; }
+}
+#wawa-mobile-controls { position:fixed; inset:0; z-index:90000; pointer-events:none; display:none; font-family:Arial,sans-serif; color:#fff; touch-action:none; user-select:none; -webkit-user-select:none; }
+@media (pointer:coarse), (max-width: 900px) { #wawa-mobile-controls { display:block; } }
+#wawa-mobile-look { position:absolute; left:43%; right:0; top:8%; bottom:18%; pointer-events:auto; touch-action:none; }
+#wawa-mobile-stick { position:absolute; left:max(18px,env(safe-area-inset-left)); bottom:max(22px,env(safe-area-inset-bottom)); width:clamp(112px,22vw,156px); height:clamp(112px,22vw,156px); border:2px solid #ffffff80; border-radius:50%; background:#08182766; pointer-events:auto; touch-action:none; box-shadow:0 4px 18px #0006; }
+#wawa-mobile-knob { position:absolute; width:42%; height:42%; left:29%; top:29%; border-radius:50%; background:#42b0f5cc; border:2px solid #fff; box-shadow:0 3px 10px #0008; pointer-events:none; }
+.wawa-mob-btn { position:absolute; min-width:clamp(43px,9vw,58px); height:clamp(43px,9vw,58px); padding:4px; border:2px solid #ffffffb8; border-radius:13px; background:#102b45d9; color:#fff; font-weight:900; font-size:clamp(10px,2.3vw,13px); box-shadow:0 3px 12px #0008; pointer-events:auto; touch-action:none; display:flex; align-items:center; justify-content:center; text-align:center; }
+.wawa-mob-btn:active,.wawa-mob-btn.active { background:#168bd1; transform:scale(.96); }
+#wawa-mobile-actions { position:absolute; right:max(14px,env(safe-area-inset-right)); bottom:max(18px,env(safe-area-inset-bottom)); width:min(47vw,310px); height:clamp(170px,35vh,245px); pointer-events:none; }
+#wawa-mobile-actions .wawa-mob-btn { pointer-events:auto; }
+#wawa-mob-fire { right:0; bottom:42px; width:clamp(66px,14vw,82px); height:clamp(66px,14vw,82px); border-radius:50%; background:#c63832e8; font-size:14px; }
+#wawa-mob-aim { right:78px; bottom:80px; }
+#wawa-mob-jump { right:4px; bottom:128px; }
+#wawa-mob-reload { right:82px; bottom:24px; }
+#wawa-mob-interact { right:156px; bottom:24px; }
+#wawa-mob-sprint { right:154px; bottom:80px; }
+#wawa-mobile-top { position:absolute; right:max(14px,env(safe-area-inset-right)); top:max(14px,env(safe-area-inset-top)); display:flex; gap:6px; pointer-events:none; }
+#wawa-mobile-top .wawa-mob-btn { position:static; min-width:43px; height:39px; font-size:10px; pointer-events:auto; }
+#wawa-mobile-build { position:absolute; left:50%; transform:translateX(-50%); bottom:max(14px,env(safe-area-inset-bottom)); display:flex; gap:5px; pointer-events:none; }
+#wawa-mobile-build .wawa-mob-btn { position:static; min-width:42px; height:40px; font-size:10px; pointer-events:auto; }
+#wawa-mobile-weapons { position:absolute; left:50%; transform:translateX(-50%); top:max(10px,env(safe-area-inset-top)); display:flex; gap:5px; pointer-events:none; }
+#wawa-mobile-weapons .wawa-mob-btn { position:static; min-width:36px; height:38px; font-size:11px; pointer-events:auto; }
+@media (orientation:portrait) and (pointer:coarse) {
+ #wawa-mobile-controls:after { content:'ROTATE YOUR DEVICE FOR THE BEST EXPERIENCE'; position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); background:#071421eF; border:1px solid #fff8; border-radius:10px; padding:12px 16px; font-size:12px; font-weight:900; text-align:center; width:min(78vw,300px); box-shadow:0 5px 22px #0009; pointer-events:none; }
+}
+</style>
+<script id="wawa-mobile-controls-script">
+// WAWA MOBILE TOUCH CONTROLS — maps touch gestures onto the existing Input system.
+(() => {
+  'use strict';
+  let root,stick,knob,look,visible=false,stickPointer=null,lookPointer=null;
+  let activeDirs=new Set(),lookLast=null;
+  const coarse=()=>window.matchMedia('(pointer:coarse)').matches||window.innerWidth<=900;
+  const code=(c,on)=>{try{if(on)window.OG?.Input?.sim?.press(c);else window.OG?.Input?.sim?.release(c);}catch(e){}};
+  function setDirs(x,y){
+    const next=new Set();
+    if(y<-.24)next.add('KeyW'); if(y>.24)next.add('KeyS');
+    if(x<-.24)next.add('KeyA'); if(x>.24)next.add('KeyD');
+    for(const c of activeDirs)if(!next.has(c))code(c,false);
+    for(const c of next)if(!activeDirs.has(c))code(c,true);
+    activeDirs=next;
+  }
+  function releaseStick(){
+    for(const c of activeDirs)code(c,false); activeDirs.clear();
+    stickPointer=null; if(knob)knob.style.transform='translate(0,0)';
+  }
+  function makeButton(id,label,key,kind='hold'){
+    const b=document.createElement('button');b.type='button';b.id=id;b.className='wawa-mob-btn';b.textContent=label;
+    const down=e=>{e.preventDefault();e.stopPropagation();try{b.setPointerCapture(e.pointerId);}catch(_){}b.classList.add('active');if(kind==='hold')code(key,true);else window.OG?.Input?.sim?.tap(key);};
+    const up=e=>{e.preventDefault();e.stopPropagation();b.classList.remove('active');if(kind==='hold')code(key,false);};
+    b.addEventListener('pointerdown',down);b.addEventListener('pointerup',up);b.addEventListener('pointercancel',up);b.addEventListener('lostpointercapture',up);
+    return b;
+  }
+  function build(){
+    root=document.createElement('div');root.id='wawa-mobile-controls';
+    look=document.createElement('div');look.id='wawa-mobile-look';root.appendChild(look);
+    stick=document.createElement('div');stick.id='wawa-mobile-stick';knob=document.createElement('div');knob.id='wawa-mobile-knob';stick.appendChild(knob);root.appendChild(stick);
+    stick.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();stickPointer=e.pointerId;try{stick.setPointerCapture(e.pointerId);}catch(_){}moveStick(e);});
+    stick.addEventListener('pointermove',e=>{if(e.pointerId===stickPointer)moveStick(e);});
+    stick.addEventListener('pointerup',e=>{if(e.pointerId===stickPointer)releaseStick();});
+    stick.addEventListener('pointercancel',releaseStick);
+    function moveStick(e){
+      const r=stick.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2,dx=e.clientX-cx,dy=e.clientY-cy,max=r.width*.34,len=Math.hypot(dx,dy)||1,k=Math.min(1,max/len),x=dx*k,y=dy*k;
+      knob.style.transform='translate('+x+'px,'+y+'px)';setDirs(x/max,y/max);
+    }
+    look.addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;e.preventDefault();lookPointer=e.pointerId;lookLast={x:e.clientX,y:e.clientY};try{look.setPointerCapture(e.pointerId);}catch(_){}});
+    look.addEventListener('pointermove',e=>{if(e.pointerId!==lookPointer||!lookLast)return;e.preventDefault();const dx=e.clientX-lookLast.x,dy=e.clientY-lookLast.y;lookLast={x:e.clientX,y:e.clientY};window.OG?.Input?.sim?.mouse?.(dx*1.45,dy*1.35);});
+    const endLook=e=>{if(e.pointerId===lookPointer){lookPointer=null;lookLast=null;}};
+    look.addEventListener('pointerup',endLook);look.addEventListener('pointercancel',endLook);
+    const actions=document.createElement('div');actions.id='wawa-mobile-actions';
+    actions.append(
+      makeButton('wawa-mob-fire','FIRE','Mouse0'),
+      makeButton('wawa-mob-aim','AIM','Mouse2'),
+      makeButton('wawa-mob-jump','JUMP','Space','tap'),
+      makeButton('wawa-mob-reload','RELOAD','KeyR','tap'),
+      makeButton('wawa-mob-interact','USE','KeyE','tap'),
+      makeButton('wawa-mob-sprint','RUN','ShiftLeft')
+    );root.appendChild(actions);
+    const top=document.createElement('div');top.id='wawa-mobile-top';
+    top.append(makeButton('wawa-mob-crouch','CROUCH','ControlLeft'),makeButton('wawa-mob-pickaxe','PICK','Digit1','tap'),makeButton('wawa-mob-edit','EDIT','KeyG','tap'),makeButton('wawa-mob-buildmode','BUILD','KeyB','tap'));
+    root.appendChild(top);
+    const weapons=document.createElement('div');weapons.id='wawa-mobile-weapons';
+    for(let i=0;i<5;i++)weapons.appendChild(makeButton('wawa-mob-slot'+i,' '+(i+1)+' ','Digit'+(i+2),'tap'));
+    root.appendChild(weapons);
+    const builds=document.createElement('div');builds.id='wawa-mobile-build';
+    builds.append(makeButton('wawa-mob-wall','WALL','KeyQ','tap'),makeButton('wawa-mob-floor','FLOOR','KeyX','tap'),makeButton('wawa-mob-ramp','RAMP','KeyC','tap'),makeButton('wawa-mob-cone','CONE','KeyV','tap'));
+    root.appendChild(builds);document.body.appendChild(root);
+  }
+  function frame(){
+    const game=!!(window.OG&&window.OG.ready&&window.OG.Input&&window.OG.Input.context==='game');
+    const should=coarse()&&game;
+    if(root){root.style.display=should?'block':'none';}
+    if(visible&&!should){releaseStick();for(const c of ['Mouse0','Mouse2','ShiftLeft','ControlLeft'])code(c,false);lookPointer=null;lookLast=null;}
+    visible=should;
+    requestAnimationFrame(frame);
+  }
+  function start(){if(!root)build();requestAnimationFrame(frame);}
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
+})();
+</script>
 </body>
 </html>
 
