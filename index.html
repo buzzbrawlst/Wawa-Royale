@@ -26897,6 +26897,114 @@ Game.boot().catch(e => {
   const el = document.getElementById('boot-error'); if (el) { el.style.display = 'block'; el.textContent += 'Boot failed: ' + (e && (e.stack || e.message) || e) + '\n'; }
 });
 
+
+// PRIVATE ONLINE ROOMS — movement and building sync.
+(() => {
+  const SERVER='https://wawa-royale-multiplayer.onrender.com';
+  let socket=null,roomCode=null,remote=null,remoteId=null,ready=false,acc=0;
+  let panel,status,codeLabel,modeSel,codeInput;
+  const node=(tag,txt)=>{const n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;return n;};
+  const css=(n,s)=>(n.style.cssText=s,n);
+  function setStatus(t){if(status)status.textContent=t;}
+  function showCode(c){roomCode=c||null;if(codeLabel)codeLabel.textContent=c?'ROOM CODE: '+c:'Not in a room';}
+  function connect(){
+    if(socket)return Promise.resolve(socket);
+    return new Promise((resolve,reject)=>{
+      const sc=document.createElement('script');sc.src='https://cdn.socket.io/4.8.1/socket.io.min.js';
+      sc.onload=()=>{
+        socket=window.io(SERVER,{transports:['websocket','polling'],timeout:15000});
+        socket.on('connect',()=>setStatus('Connected to online server'));
+        socket.on('connect_error',()=>setStatus('Server waking up or connection unavailable…'));
+        socket.on('disconnect',()=>setStatus('Connection lost — reconnecting…'));
+        socket.on('peerJoined',d=>{if(window.OG.ready)addRemote(d.id);});
+        socket.on('roomState',d=>{for(const p of (d.peers||[]))addRemote(p.id);});
+        socket.on('peerLeft',()=>{removeRemote();setStatus('The other player left');});
+        socket.on('playerState',receiveState);
+        socket.on('buildPlaced',receiveBuild);
+        resolve(socket);
+      };
+      sc.onerror=()=>reject(new Error('Socket.IO client could not load'));
+      document.head.appendChild(sc);
+    });
+  }
+  async function begin(mode){
+    const O=window.OG;
+    const gameMode=mode==='freebuild'?'playground':'boxfights';
+    await O.Game.startMatch({mode:gameMode,bots:0,skipMatchmaking:true,skipIsland:true,noStorm:true,matchmakingTime:0});
+    O.Combat.enabled=false;
+    if(mode==='freebuild')O.Build.infiniteMats=true;
+    setStatus(mode==='freebuild'?'Free Build room ready':'1v1 build room ready — online combat is not enabled');
+    for(const id of (window.__onlinePending||[]))addRemote(id);
+    window.__onlinePending=[];
+  }
+  function addRemote(id){
+    if(!roomCode||!id||remoteId===id)return;
+    const O=window.OG,me=O.Actors.player;
+    if(!me){window.__onlinePending=window.__onlinePending||[];window.__onlinePending.push(id);return;}
+    removeRemote();remoteId=id;
+    remote=new O.Actor({name:'Friend',isPlayer:false,team:me.team+100000,loadout:{skin:'default',backbling:'none',pickaxe:'default',glider:'default',contrail:'none',emotes:['dance']}});
+    remote.isBot=false;remote.flags.onlineRemote=true;
+    O.Actors.add(remote);O.Inventory.create(remote);
+    remote.inv.mats.wood=999;remote.inv.mats.brick=999;remote.inv.mats.metal=999;
+    try{O.Chars.attach(remote);}catch(e){}
+    try{O.Motor.placeOnGround(remote,me.pos.x+5,me.pos.z+5);}catch(e){remote.pos.set(me.pos.x+5,me.pos.y,me.pos.z+5);}
+    remote.prevPos.copy(remote.pos);remote.renderPos.copy(remote.pos);
+    setStatus('Friend connected');
+  }
+  function removeRemote(){
+    if(!remote)return;const O=window.OG;
+    try{O.Chars.detach(remote);}catch(e){}
+    try{O.Actors.remove(remote);}catch(e){}
+    remote=null;remoteId=null;
+  }
+  function sendState(){
+    if(!roomCode||!socket||!socket.connected||!remote)return;
+    const a=window.OG.Actors.player;if(!a)return;
+    socket.emit('playerState',{x:a.pos.x,y:a.pos.y,z:a.pos.z,yaw:a.yaw,pitch:a.pitch||0,state:a.state,crouch:a.crouch,sprinting:a.sprinting});
+  }
+  function receiveState(msg){
+    if(!roomCode||!remote||msg.from!==remoteId)return;
+    const d=msg.payload||{};if(![d.x,d.y,d.z,d.yaw].every(Number.isFinite))return;
+    remote.prevPos.copy(remote.pos);remote.pos.set(d.x,d.y,d.z);remote.renderPos.copy(remote.pos);
+    remote.yaw=d.yaw;remote.bodyYaw=d.yaw;remote.pitch=Number(d.pitch)||0;
+    remote.crouch=!!d.crouch;remote.sprinting=!!d.sprinting;
+    if(d.state&&['ground','knocked','dead','skydive','glide'].includes(d.state))remote.state=d.state;
+  }
+  function receiveBuild(msg){
+    if(!remote||!msg||msg.from!==remoteId)return;
+    const b=(msg.payload||{}).build;
+    if(!b||!['wall','floor','ramp','cone'].includes(b.type))return;
+    try{window.OG.Build.placeAt(remote,b.type,b.ix,b.iy,b.iz,b.dir,b.mat,b.oy);}catch(e){}
+  }
+  function install(){
+    if(ready)return;if(!window.OG||!window.OG.ready){setTimeout(install,300);return;}ready=true;
+    panel=css(node('section'),'display:none;position:fixed;right:18px;top:64px;z-index:100000;width:min(330px,calc(100vw - 36px));padding:14px;background:rgba(9,17,29,.97);color:#fff;border:1px solid #ffffff55;border-radius:9px;box-shadow:0 12px 36px #0009;font:600 13px Segoe UI,Arial;');
+    const title=css(node('div','PRIVATE ONLINE'),'font-size:17px;font-weight:900;color:#9edcff;margin-bottom:10px;');
+    status=css(node('div','Create a private room or join a friend'),'font-size:12px;opacity:.85;margin-bottom:10px;');
+    modeSel=css(node('select'),'width:100%;padding:9px;margin-bottom:8px;background:#17283b;color:#fff;border:1px solid #6aa8d8;border-radius:5px;');
+    for(const [v,t] of [['1v1','Private 1v1 (build duel)'],['freebuild','Private Free Build']]){const o=node('option',t);o.value=v;modeSel.appendChild(o);}
+    const create=css(node('button','CREATE ROOM'),'width:100%;padding:10px;margin-bottom:8px;background:#168bd0;color:#fff;border:0;border-radius:5px;font-weight:900;cursor:pointer;');
+    const row=css(node('div'),'display:flex;gap:6px;');
+    codeInput=css(node('input'),'flex:1;min-width:0;padding:9px;background:#17283b;color:#fff;border:1px solid #6aa8d8;border-radius:5px;text-transform:uppercase;');codeInput.placeholder='ROOM CODE';
+    const join=css(node('button','JOIN'),'padding:9px 13px;background:#273e56;color:white;border:1px solid #6aa8d8;border-radius:5px;font-weight:900;cursor:pointer;');row.append(codeInput,join);
+    codeLabel=css(node('div','Not in a room'),'margin-top:10px;padding:9px;background:#111d2b;border-radius:5px;text-align:center;letter-spacing:1px;');
+    const leave=css(node('button','LEAVE ROOM'),'display:none;width:100%;padding:9px;margin-top:8px;background:#7b2632;color:#fff;border:0;border-radius:5px;font-weight:900;cursor:pointer;');
+    const close=css(node('button','CLOSE'),'position:absolute;right:10px;top:10px;background:transparent;color:white;border:0;cursor:pointer;');close.onclick=()=>panel.style.display='none';
+    create.onclick=async()=>{try{await connect();socket.emit('createRoom',{mode:modeSel.value},async r=>{if(!r||!r.ok){setStatus(r?.error||'Room creation failed');return;}showCode(r.code);leave.style.display='block';setStatus('Room created — share the code');await begin(r.mode);});}catch(e){setStatus(e.message);}};
+    join.onclick=async()=>{try{await connect();socket.emit('joinRoom',{code:codeInput.value},async r=>{if(!r||!r.ok){setStatus(r?.error||'Could not join');return;}showCode(r.code);leave.style.display='block';setStatus('Joining room…');await begin(r.mode);});}catch(e){setStatus(e.message);}};
+    leave.onclick=()=>{if(socket)socket.emit('leaveRoom');showCode(null);leave.style.display='none';removeRemote();try{window.OG.Game.returnToLobby({noSummary:true});}catch(e){}setStatus('Left room');};
+    panel.append(title,close,status,modeSel,create,row,codeLabel,leave);document.body.appendChild(panel);
+    const toggle=css(node('button','ONLINE'),'position:fixed;right:18px;top:18px;z-index:99999;padding:11px 17px;background:#078bd1;color:white;border:2px solid white;border-radius:6px;font:900 13px Segoe UI,Arial;cursor:pointer;box-shadow:0 4px 18px #0008;');
+    toggle.onclick=()=>panel.style.display=panel.style.display==='none'?'block':'none';document.body.appendChild(toggle);
+    window.OG.Events.on('buildPlaced',({piece,actor})=>{
+      if(!roomCode||!socket||!socket.connected||actor!==window.OG.Actors.player||!piece?.build)return;
+      const b=piece.build;socket.emit('buildPlaced',{build:{type:b.type,ix:b.ix,iy:b.iy,iz:b.iz,dir:b.dir,mat:b.mat,oy:b.oy}});
+    });
+    window.OG.Loop.addSystem('onlinePlayerSync',dt=>{if(!roomCode)return;acc+=dt;if(acc>=0.05){acc=0;sendState();}},95);
+  }
+  setTimeout(install,300);
+})();
+
 </script>
 </body>
 </html>
