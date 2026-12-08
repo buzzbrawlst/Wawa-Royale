@@ -63,10 +63,20 @@ io.on('connection', socket => {
     room.updatedAt = Date.now();
     socket.to(room.code).emit('roomMap', { map: room.map });
   });
-  const relay = ['playerState', 'buildPlaced', 'buildDestroyed', 'buildEdited', 'combatAction', 'weaponState', 'matchSignal'];
+  const relay = ['playerState', 'buildPlaced', 'buildDamaged', 'buildDestroyed', 'buildEdited', 'actorDamaged', 'weaponFired', 'combatAction', 'weaponState', 'matchSignal'];
+  const eventLimits = { playerState: 1200, buildPlaced: 1000, buildDamaged: 500, buildDestroyed: 500, actorDamaged: 500, weaponFired: 500 };
   for (const event of relay) socket.on(event, payload => {
     const room = rooms.get(socket.data.room);
-    if (!room || !room.players.has(socket.id)) return;
+    if (!room || !room.players.has(socket.id) || !payload || typeof payload !== 'object') return;
+    let bytes = 0;
+    try { bytes = JSON.stringify(payload).length; } catch (_) { return; }
+    if (bytes > (eventLimits[event] || 2000)) return;
+    if (event === 'actorDamaged' && (!Number.isFinite(payload.amount) || payload.amount <= 0 || payload.amount > 200)) return;
+    if (event === 'buildDamaged' && (!Number.isFinite(payload.amount) || payload.amount <= 0 || payload.amount > 1000)) return;
+    if ((event === 'buildPlaced' || event === 'buildDamaged' || event === 'buildDestroyed') &&
+        (!payload.build || !['wall','floor','ramp','cone'].includes(payload.build.type) ||
+         !['ix','iy','iz','dir'].every(k => Number.isFinite(payload.build[k])))) return;
+    if (event === 'weaponFired' && !['x','y','z'].every(k => Number.isFinite(payload[k]))) return;
     room.updatedAt = Date.now();
     socket.to(room.code).emit(event, { from: socket.id, payload });
   });
