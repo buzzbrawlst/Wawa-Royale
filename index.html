@@ -26022,7 +26022,8 @@ const Menus = (() => {
       h('h3', { text: 'Chapter 1 — OG' }),
       h('div', { html: 'Drop from the Battle Bus onto the classic island: Tilted Towers, Pleasant Park, Retail Row, Loot Lake and more.<br><br>Loot chests, build to survive, outlast 99 NPC players and the storm to earn your <b style="color:#ffe34d">Victory Royale</b>.' }));
     const play = btn('Play', () => startPlay(), 'og-btn yellow og-playbtn');
-    pg.append(panel, news, play);
+    const onlineMount = h('div', { id: 'online-party-mount', class: 'og-panel' });
+    pg.append(panel, news, onlineMount, play);
     return pg;
   }
   function refreshPlay() {
@@ -27040,8 +27041,8 @@ Game.boot().catch(e => {
   }
   function install(){
     if(ready)return;if(!window.OG||!window.OG.ready){setTimeout(install,300);return;}ready=true;
-    panel=css(node('section'),'display:none;position:fixed;right:18px;top:64px;z-index:100000;width:min(330px,calc(100vw - 36px));padding:14px;background:rgba(9,17,29,.97);color:#fff;border:1px solid #ffffff55;border-radius:9px;box-shadow:0 12px 36px #0009;font:600 13px Segoe UI,Arial;');
-    const title=css(node('div','PRIVATE ONLINE'),'font-size:17px;font-weight:900;color:#9edcff;margin-bottom:10px;');
+    panel=css(node('section'),'display:block;position:relative;width:100%;max-height:100%;overflow:auto;box-sizing:border-box;padding:14px;background:rgba(9,17,29,.97);color:#fff;border:1px solid #ffffff55;border-radius:9px;box-shadow:0 12px 36px #0009;font:600 13px Segoe UI,Arial;');
+    const title=css(node('div','ONLINE PARTY'),'font-size:17px;font-weight:900;color:#9edcff;margin-bottom:10px;');
     status=css(node('div','Create a private room or join a friend'),'font-size:12px;opacity:.85;margin-bottom:10px;');
     modeSel=css(node('select'),'width:100%;padding:9px;margin-bottom:8px;background:#17283b;color:#fff;border:1px solid #6aa8d8;border-radius:5px;');
     for(const [v,t] of [['duos','Duos Party Lobby'],['1v1','Private 1v1 (build duel)'],['freebuild','Private Free Build']]){const o=node('option',t);o.value=v;modeSel.appendChild(o);}
@@ -27053,14 +27054,17 @@ Game.boot().catch(e => {
     partyLabel=css(node('div','No party yet'),'margin-top:8px;padding:9px;background:#10243a;border:1px solid #3a6d91;border-radius:5px;text-align:center;font-size:11px;letter-spacing:.4px;');
     startDuos=css(node('button','START DUOS'),'display:none;width:100%;padding:10px;margin-top:8px;background:#168bd0;color:#fff;border:0;border-radius:5px;font-weight:900;cursor:pointer;');
     const leave=css(node('button','LEAVE ROOM'),'display:none;width:100%;padding:9px;margin-top:8px;background:#7b2632;color:#fff;border:0;border-radius:5px;font-weight:900;cursor:pointer;');
-    const close=css(node('button','CLOSE'),'position:absolute;right:10px;top:10px;background:transparent;color:white;border:0;cursor:pointer;');close.onclick=()=>panel.style.display='none';
+    
     create.onclick=async()=>{try{await connect();socket.emit('createRoom',{mode:modeSel.value,name:'Player',loadout:window.OG.Save.loadout},async r=>{if(!r||!r.ok){setStatus(r?.error||'Room creation failed');return;}showCode(r.code);leave.style.display='block';socket.emit('setCosmetics',window.OG.Save.loadout);if(r.mode==='duos'){activeMode='duos';isPartyLeader=!!r.host;setStatus('Duos party created — share the code');updateParty(r);}else{setStatus('Room created — share the code');await begin(r.mode);}});}catch(e){setStatus(e.message);}};
     join.onclick=async()=>{try{await connect();socket.emit('joinRoom',{code:codeInput.value,name:'Player',loadout:window.OG.Save.loadout},async r=>{if(!r||!r.ok){setStatus(r?.error||'Could not join');return;}showCode(r.code);leave.style.display='block';socket.emit('setCosmetics',window.OG.Save.loadout);if(r.mode==='duos'){activeMode='duos';isPartyLeader=false;setStatus('Joined Duos party — waiting for leader');updateParty(r);}else{setStatus('Joining room…');await begin(r.mode);}});}catch(e){setStatus(e.message);}};
     startDuos.onclick=()=>{if(!socket?.connected)return;socket.emit('startMatch',{},r=>{if(!r?.ok)setStatus(r?.error||'Could not start Duos');else setStatus('Starting Duos…');});};
     leave.onclick=()=>{if(socket)socket.emit('leaveRoom');showCode(null);leave.style.display='none';removeRemote();try{window.OG.Game.returnToLobby({noSummary:true});}catch(e){}setStatus('Left room');};
-    panel.append(title,close,status,modeSel,create,row,codeLabel,partyLabel,startDuos,leave);document.body.appendChild(panel);
-    const toggle=css(node('button','ONLINE'),'position:fixed;right:18px;top:18px;z-index:99999;padding:11px 17px;background:#078bd1;color:white;border:2px solid white;border-radius:6px;font:900 13px Segoe UI,Arial;cursor:pointer;box-shadow:0 4px 18px #0008;');
-    toggle.onclick=()=>panel.style.display=panel.style.display==='none'?'block':'none';document.body.appendChild(toggle);
+    panel.append(title,status,modeSel,create,row,codeLabel,partyLabel,startDuos,leave);
+    const onlineMount=document.getElementById('online-party-mount');
+    if(onlineMount){onlineMount.style.cssText='position:absolute;right:48px;top:270px;width:330px;max-height:calc(100% - 380px);z-index:12;';onlineMount.appendChild(panel);}
+    else {panel.style.position='fixed';panel.style.right='18px';panel.style.top='64px';panel.style.width='min(330px,calc(100vw - 36px))';document.body.appendChild(panel);}
+    const onlineStyle=document.createElement('style');onlineStyle.textContent=`@media(max-width:900px){#online-party-mount{left:10px!important;right:10px!important;top:auto!important;bottom:82px!important;width:auto!important;max-height:42%!important}#online-party-mount>section{padding:9px!important}#online-party-mount button,#online-party-mount input,#online-party-mount select{font-size:12px!important}}@media(min-width:901px){#online-party-mount{max-height:calc(100% - 380px)!important}}`;
+    document.head.appendChild(onlineStyle);
     window.OG.Events.on('loadoutChanged',()=>{if(roomCode&&socket?.connected)socket.emit('setCosmetics',window.OG.Save.loadout);});
     window.OG.Loop.addSystem('onlineTeamMarker',()=>updateTeamBadge(),96);
     window.OG.Events.on('buildPlaced',({piece,actor})=>{
