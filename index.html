@@ -26923,6 +26923,7 @@ Game.boot().catch(e => {
         socket.on('buildPlaced',receiveBuild);
         socket.on('buildDamaged',receiveBuildDamage);
         socket.on('buildDestroyed',receiveBuildDestroyed);
+        socket.on('playerDamage',receivePlayerDamage);
         resolve(socket);
       };
       sc.onerror=()=>reject(new Error('Socket.IO client could not load'));
@@ -26933,7 +26934,7 @@ Game.boot().catch(e => {
     const O=window.OG;
     const gameMode=mode==='freebuild'?'playground':'boxfights';
     await O.Game.startMatch({mode:gameMode,bots:0,skipMatchmaking:true,skipIsland:true,noStorm:true,matchmakingTime:0});
-    O.Combat.enabled=false;
+    O.Combat.enabled=mode!=='freebuild';
     if(mode==='freebuild')O.Build.infiniteMats=true;
     setStatus(mode==='freebuild'?'Free Build room ready':'1v1 online build duel ready');
     for(const id of (window.__onlinePending||[]))addRemote(id);
@@ -26970,12 +26971,21 @@ Game.boot().catch(e => {
     remote.prevPos.copy(remote.pos);remote.pos.set(d.x,d.y,d.z);remote.renderPos.copy(remote.pos);
     remote.yaw=d.yaw;remote.bodyYaw=d.yaw;remote.pitch=Number(d.pitch)||0;
     remote.crouch=!!d.crouch;remote.sprinting=!!d.sprinting;
+    if(Number.isFinite(d.hp))remote.hp=Math.max(0,Math.min(remote.maxHp||100,d.hp));
+    if(Number.isFinite(d.shield))remote.shield=Math.max(0,Math.min(remote.maxShield||100,d.shield));
+    if(typeof d.alive==='boolean')remote.alive=d.alive;
     if(d.state&&['ground','knocked','dead','skydive','glide'].includes(d.state))remote.state=d.state;
   }
   function buildData(piece){const b=piece&&piece.build;return b?{type:b.type,ix:b.ix,iy:b.iy,iz:b.iz,dir:b.dir,mat:b.mat,oy:b.oy}:null;}
   function findRemoteBuild(b){
     if(!b)return null;const list=window.OG.Build.list||[];
     return list.find(p=>p&&p.build&&p.alive&&p.build.type===b.type&&p.build.ix===b.ix&&p.build.iy===b.iy&&p.build.iz===b.iz&&p.build.dir===b.dir)||null;
+  }
+  function receivePlayerDamage(msg){
+    if(!roomCode||!remote||!msg||msg.from!==remoteId)return;
+    const d=msg.payload||{},me=window.OG.Actors.player;
+    if(!me||!Number.isFinite(d.amount)||d.amount<=0||d.amount>150)return;
+    try{window.OG.Combat.damage(me,Math.round(d.amount),{source:remote,weapon:String(d.weapon||'Online').slice(0,40),head:!!d.head,type:['bullet','explosion','melee'].includes(d.type)?d.type:'bullet'});}catch(e){}
   }
   function receiveBuildDamage(msg){
     if(!remote||!msg||msg.from!==remoteId)return;const d=msg.payload||{},piece=findRemoteBuild(d.build);
@@ -27015,6 +27025,12 @@ Game.boot().catch(e => {
     window.OG.Events.on('buildPlaced',({piece,actor})=>{
       if(!roomCode||!socket||!socket.connected||actor!==window.OG.Actors.player||!piece?.build)return;
       socket.emit('buildPlaced',{build:buildData(piece)});
+    });
+    window.OG.Events.on('actorDamaged',ev=>{
+      const me=window.OG.Actors.player;
+      if(!roomCode||!socket?.connected||!remote||!ev||ev.target!==remote||ev.source!==me||!(ev.amount>0))return;
+      const type=['bullet','explosion','melee'].includes(ev.type)?ev.type:'bullet';
+      socket.emit('playerDamage',{amount:Math.min(150,ev.amount),weapon:String(ev.weapon||'Weapon').slice(0,40),head:!!ev.head,type});
     });
     window.OG.Events.on('propDamaged',ev=>{
       if(!roomCode||!socket?.connected||ev?.info?.source!==window.OG.Actors.player||!ev.prop?.build||!(ev.amount>0))return;
