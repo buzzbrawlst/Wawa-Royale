@@ -26901,7 +26901,7 @@ Game.boot().catch(e => {
 // PRIVATE ONLINE ROOMS — movement and building sync.
 (() => {
   const SERVER='https://wawa-royale-multiplayer.onrender.com';
-  let socket=null,roomCode=null,remote=null,remoteId=null,ready=false,acc=0,activeMode=null,teamBadge=null,peerProfile=null;
+  let socket=null,roomCode=null,remote=null,remoteId=null,ready=false,acc=0,activeMode=null,teamBadge=null,peerProfile=null,isPartyLeader=false;
   let panel,status,codeLabel,modeSel,codeInput,partyLabel,startDuos;
   const node=(tag,txt)=>{const n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;return n;};
   const css=(n,s)=>(n.style.cssText=s,n);
@@ -26986,8 +26986,9 @@ Game.boot().catch(e => {
     const names=members.map(p=>p.name||'Player');
     if(peer&&!names.includes(peer.name))names.push(peer.name);
     const count=Number.isFinite(data?.players)?data.players:members.length;
+    if(data?.hostId&&socket?.id)isPartyLeader=data.hostId===socket.id;
     partyLabel.textContent=names.length?('PARTY  '+names.join('  +  ')):'Waiting for teammate…';
-    if(startDuos){startDuos.style.display=activeMode==='duos'||modeSel?.value==='duos'?'block':'none';startDuos.disabled=count!==2;startDuos.style.opacity=startDuos.disabled?'.45':'1';}
+    if(startDuos){startDuos.style.display=(activeMode==='duos'||modeSel?.value==='duos')&&isPartyLeader?'block':'none';startDuos.disabled=count!==2;startDuos.style.opacity=startDuos.disabled?'.45':'1';}
   }
   function removeRemote(){
     const O=window.OG;
@@ -27053,8 +27054,8 @@ Game.boot().catch(e => {
     startDuos=css(node('button','START DUOS'),'display:none;width:100%;padding:10px;margin-top:8px;background:#168bd0;color:#fff;border:0;border-radius:5px;font-weight:900;cursor:pointer;');
     const leave=css(node('button','LEAVE ROOM'),'display:none;width:100%;padding:9px;margin-top:8px;background:#7b2632;color:#fff;border:0;border-radius:5px;font-weight:900;cursor:pointer;');
     const close=css(node('button','CLOSE'),'position:absolute;right:10px;top:10px;background:transparent;color:white;border:0;cursor:pointer;');close.onclick=()=>panel.style.display='none';
-    create.onclick=async()=>{try{await connect();socket.emit('createRoom',{mode:modeSel.value,name:'Player',loadout:window.OG.Save.loadout},async r=>{if(!r||!r.ok){setStatus(r?.error||'Room creation failed');return;}showCode(r.code);leave.style.display='block';socket.emit('setCosmetics',window.OG.Save.loadout);if(r.mode==='duos'){activeMode='duos';setStatus('Duos party created — share the code');updateParty(r);startDuos.style.display='block';}else{setStatus('Room created — share the code');await begin(r.mode);}});}catch(e){setStatus(e.message);}};
-    join.onclick=async()=>{try{await connect();socket.emit('joinRoom',{code:codeInput.value,name:'Player',loadout:window.OG.Save.loadout},async r=>{if(!r||!r.ok){setStatus(r?.error||'Could not join');return;}showCode(r.code);leave.style.display='block';socket.emit('setCosmetics',window.OG.Save.loadout);if(r.mode==='duos'){activeMode='duos';setStatus('Joined Duos party — waiting for leader');updateParty(r);startDuos.style.display='none';}else{setStatus('Joining room…');await begin(r.mode);}});}catch(e){setStatus(e.message);}};
+    create.onclick=async()=>{try{await connect();socket.emit('createRoom',{mode:modeSel.value,name:'Player',loadout:window.OG.Save.loadout},async r=>{if(!r||!r.ok){setStatus(r?.error||'Room creation failed');return;}showCode(r.code);leave.style.display='block';socket.emit('setCosmetics',window.OG.Save.loadout);if(r.mode==='duos'){activeMode='duos';isPartyLeader=!!r.host;setStatus('Duos party created — share the code');updateParty(r);}else{setStatus('Room created — share the code');await begin(r.mode);}});}catch(e){setStatus(e.message);}};
+    join.onclick=async()=>{try{await connect();socket.emit('joinRoom',{code:codeInput.value,name:'Player',loadout:window.OG.Save.loadout},async r=>{if(!r||!r.ok){setStatus(r?.error||'Could not join');return;}showCode(r.code);leave.style.display='block';socket.emit('setCosmetics',window.OG.Save.loadout);if(r.mode==='duos'){activeMode='duos';isPartyLeader=false;setStatus('Joined Duos party — waiting for leader');updateParty(r);}else{setStatus('Joining room…');await begin(r.mode);}});}catch(e){setStatus(e.message);}};
     startDuos.onclick=()=>{if(!socket?.connected)return;socket.emit('startMatch',{},r=>{if(!r?.ok)setStatus(r?.error||'Could not start Duos');else setStatus('Starting Duos…');});};
     leave.onclick=()=>{if(socket)socket.emit('leaveRoom');showCode(null);leave.style.display='none';removeRemote();try{window.OG.Game.returnToLobby({noSummary:true});}catch(e){}setStatus('Left room');};
     panel.append(title,close,status,modeSel,create,row,codeLabel,partyLabel,startDuos,leave);document.body.appendChild(panel);
