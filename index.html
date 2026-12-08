@@ -26901,7 +26901,7 @@ Game.boot().catch(e => {
 // PRIVATE ONLINE ROOMS — movement and building sync.
 (() => {
   const SERVER='https://wawa-royale-multiplayer.onrender.com';
-  let socket=null,roomCode=null,remote=null,remoteId=null,ready=false,acc=0,activeMode=null,teamBadge=null;
+  let socket=null,roomCode=null,remote=null,remoteId=null,ready=false,acc=0,activeMode=null,teamBadge=null,peerProfile=null;
   let panel,status,codeLabel,modeSel,codeInput,partyLabel,startDuos;
   const node=(tag,txt)=>{const n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;return n;};
   const css=(n,s)=>(n.style.cssText=s,n);
@@ -26919,7 +26919,7 @@ Game.boot().catch(e => {
         socket.on('peerJoined',d=>{if(window.OG.ready)addRemote(d.player||{id:d.id});updateParty(d);});
         socket.on('roomState',d=>{updateParty(d);for(const p of (d.peers||[]))addRemote(p);});
         socket.on('peerLeft',d=>{if(!d?.id||d.id===remoteId)removeRemote();setStatus('The other player left');});
-        socket.on('playerCosmetics',d=>{if(d?.id===remoteId)applyRemoteLoadout(d.loadout);});
+        socket.on('playerCosmetics',d=>{if(d?.id===remoteId){peerProfile=Object.assign({},peerProfile||{}, {id:d.id,loadout:d.loadout});applyRemoteLoadout(d.loadout);}});
         socket.on('playerProfile',d=>{if(d?.id===remoteId&&remote)remote.name=String(d.name||'Teammate').slice(0,18);});
         socket.on('matchStarted',d=>{if(d?.mode==='duos')begin('duos',true).catch(e=>setStatus(e.message));});
         socket.on('playerState',receiveState);
@@ -26946,6 +26946,7 @@ Game.boot().catch(e => {
   function addRemote(profile){
     const id=typeof profile==='string'?profile:profile?.id;
     if(!roomCode||!id||remoteId===id)return;
+    peerProfile=typeof profile==='object'?profile:{id};
     const O=window.OG,me=O.Actors.player;
     if(!me){window.__onlinePending=window.__onlinePending||[];window.__onlinePending.push(profile);return;}
     removeRemote();remoteId=id;
@@ -26984,8 +26985,9 @@ Game.boot().catch(e => {
     const members=data?.members||[];const peer=data?.player;
     const names=members.map(p=>p.name||'Player');
     if(peer&&!names.includes(peer.name))names.push(peer.name);
+    const count=Number.isFinite(data?.players)?data.players:members.length;
     partyLabel.textContent=names.length?('PARTY  '+names.join('  +  ')):'Waiting for teammate…';
-    if(startDuos){startDuos.style.display=activeMode==='duos'||modeSel?.value==='duos'?'block':'none';startDuos.disabled=members.length!==2;startDuos.style.opacity=startDuos.disabled?'.45':'1';}
+    if(startDuos){startDuos.style.display=activeMode==='duos'||modeSel?.value==='duos'?'block':'none';startDuos.disabled=count!==2;startDuos.style.opacity=startDuos.disabled?'.45':'1';}
   }
   function removeRemote(){
     const O=window.OG;
