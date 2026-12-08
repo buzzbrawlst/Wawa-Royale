@@ -26937,7 +26937,7 @@ Game.boot().catch(e => {
     await O.Game.startMatch({mode:gameMode,bots:0,skipMatchmaking:true,skipIsland:true,noStorm:true,matchmakingTime:0});
     O.Combat.enabled=true;
     if(mode==='freebuild')O.Build.infiniteMats=true;
-    setStatus(mode==='freebuild'?'Free Build room ready':'1v1 build room ready — online combat is not enabled');
+    setStatus(mode==='freebuild'?'Free Build room ready':'1v1 online combat ready');
     for(const id of (window.__onlinePending||[]))addRemote(id);
     window.__onlinePending=[];
   }
