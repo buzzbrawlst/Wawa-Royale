@@ -63,8 +63,8 @@ io.on('connection', socket => {
     room.updatedAt = Date.now();
     socket.to(room.code).emit('roomMap', { map: room.map });
   });
-  const relay = ['playerState', 'buildPlaced', 'buildDamaged', 'buildDestroyed', 'buildEdited', 'combatAction', 'weaponState', 'matchSignal'];
-  const eventLimits = { playerState: 1200, buildPlaced: 1000, buildDamaged: 500, buildDestroyed: 500 };
+  const relay = ['playerState', 'buildPlaced', 'buildDamaged', 'buildDestroyed', 'buildEdited', 'playerDamage', 'combatAction', 'weaponState', 'matchSignal'];
+  const eventLimits = { playerState: 1200, buildPlaced: 1000, buildDamaged: 500, buildDestroyed: 500, playerDamage: 300 };
   for (const event of relay) socket.on(event, payload => {
     const room = rooms.get(socket.data.room);
     if (!room || !room.players.has(socket.id) || !payload || typeof payload !== 'object') return;
@@ -72,6 +72,12 @@ io.on('connection', socket => {
     try { bytes = JSON.stringify(payload).length; } catch (_) { return; }
     if (bytes > (eventLimits[event] || 2000)) return;
     if (event === 'buildDamaged' && (!Number.isFinite(payload.amount) || payload.amount <= 0 || payload.amount > 1000)) return;
+    if (event === 'playerDamage') {
+      if (!Number.isFinite(payload.amount) || payload.amount <= 0 || payload.amount > 150 || typeof payload.weapon !== 'string' || payload.weapon.length > 40 || typeof payload.head !== 'boolean' || !['bullet','explosion','melee'].includes(payload.type)) return;
+      const now = Date.now();
+      if (!socket.data.damageWindow || now - socket.data.damageWindow.startedAt >= 1000) socket.data.damageWindow = { startedAt: now, count: 0 };
+      if (++socket.data.damageWindow.count > 15) return;
+    }
     if ((event === 'buildPlaced' || event === 'buildDamaged' || event === 'buildDestroyed') &&
         (!payload.build || !['wall','floor','ramp','cone'].includes(payload.build.type) ||
          !['ix','iy','iz','dir'].every(k => Number.isFinite(payload.build[k])))) return;
