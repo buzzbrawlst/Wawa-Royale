@@ -27060,26 +27060,33 @@ Game.boot().catch(e => {
 #wawa-mobile-controls { position:fixed; inset:0; z-index:90000; pointer-events:none; display:none; font-family:Arial,sans-serif; color:#fff; touch-action:none; user-select:none; -webkit-user-select:none; }
 @media (pointer:coarse), (max-width: 900px) { #wawa-mobile-controls { display:block; } }
 #wawa-mobile-look { position:absolute; left:43%; right:0; top:8%; bottom:18%; pointer-events:auto; touch-action:none; }
-#wawa-mobile-stick { position:absolute; left:max(18px,env(safe-area-inset-left)); bottom:max(22px,env(safe-area-inset-bottom)); width:clamp(112px,22vw,156px); height:clamp(112px,22vw,156px); border:2px solid #ffffff80; border-radius:50%; background:#08182766; pointer-events:auto; touch-action:none; box-shadow:0 4px 18px #0006; }
-#wawa-mobile-knob { position:absolute; width:42%; height:42%; left:29%; top:29%; border-radius:50%; background:#42b0f5cc; border:2px solid #fff; box-shadow:0 3px 10px #0008; pointer-events:none; }
-.wawa-mob-btn { position:absolute; min-width:clamp(43px,9vw,58px); height:clamp(43px,9vw,58px); padding:4px; border:2px solid #ffffffb8; border-radius:13px; background:#102b45d9; color:#fff; font-weight:900; font-size:clamp(10px,2.3vw,13px); box-shadow:0 3px 12px #0008; pointer-events:auto; touch-action:none; display:flex; align-items:center; justify-content:center; text-align:center; }
-.wawa-mob-btn:active,.wawa-mob-btn.active { background:#168bd1; transform:scale(.96); }
-#wawa-mobile-actions { position:absolute; right:max(14px,env(safe-area-inset-right)); bottom:max(18px,env(safe-area-inset-bottom)); width:min(47vw,310px); height:clamp(170px,35vh,245px); pointer-events:none; }
+#wawa-mobile-stick { position:absolute; left:max(12px,env(safe-area-inset-left)); bottom:max(14px,env(safe-area-inset-bottom)); width:clamp(88px,16vw,116px); height:clamp(88px,16vw,116px); border:2px solid #8bd5ffb8; border-radius:50%; background:radial-gradient(circle at 35% 25%,#285778df,#071827eF 72%); pointer-events:auto; touch-action:none; box-shadow:0 5px 18px #0009,inset 0 0 0 3px #ffffff12; }
+#wawa-mobile-knob { position:absolute; width:40%; height:40%; left:30%; top:30%; border-radius:50%; background:linear-gradient(145deg,#78d2ff,#168bd1 70%); border:2px solid #e9f8ff; box-shadow:0 3px 10px #0009,inset 0 1px 2px #fff8; pointer-events:none; }
+.wawa-mob-btn { position:absolute; min-width:clamp(36px,7vw,46px); height:clamp(36px,7vw,46px); padding:3px 5px; border:1.5px solid #b8e9ffcf; border-radius:11px; background:linear-gradient(145deg,#244d6bdc,#071b30ee); color:#fff; font-weight:900; letter-spacing:.35px; font-size:clamp(9px,1.8vw,11px); text-shadow:0 1px 2px #000; box-shadow:0 3px 10px #0009,inset 0 1px 0 #ffffff26; pointer-events:auto; touch-action:none; display:flex; align-items:center; justify-content:center; text-align:center; }
+.wawa-mob-btn:active,.wawa-mob-btn.active { background:linear-gradient(145deg,#36b5f4,#0868a9); border-color:#fff; box-shadow:0 0 0 2px #42b0f555,0 3px 10px #0009; }
+#wawa-mobile-actions { position:absolute; right:max(10px,env(safe-area-inset-right)); bottom:max(12px,env(safe-area-inset-bottom)); width:min(43vw,260px); height:clamp(142px,29vh,190px); pointer-events:none; }
 #wawa-mobile-actions .wawa-mob-btn { pointer-events:auto; }
-#wawa-mob-fire { right:0; bottom:42px; width:clamp(66px,14vw,82px); height:clamp(66px,14vw,82px); border-radius:50%; background:#c63832e8; font-size:14px; }
-#wawa-mob-aim { right:78px; bottom:80px; }
-#wawa-mob-jump { right:4px; bottom:128px; }
-#wawa-mob-reload { right:82px; bottom:24px; }
-#wawa-mob-interact { right:156px; bottom:24px; }
-#wawa-mob-sprint { right:154px; bottom:80px; }
-#wawa-mobile-top { position:absolute; right:max(14px,env(safe-area-inset-right)); top:max(14px,env(safe-area-inset-top)); display:flex; gap:6px; pointer-events:none; }
-#wawa-mobile-top .wawa-mob-btn { position:static; min-width:43px; height:39px; font-size:10px; pointer-events:auto; }
-#wawa-mobile-build { position:absolute; left:50%; transform:translateX(-50%); bottom:max(14px,env(safe-area-inset-bottom)); display:flex; gap:5px; pointer-events:none; }
-#wawa-mobile-build .wawa-mob-btn { position:static; min-width:42px; height:40px; font-size:10px; pointer-events:auto; }
-#wawa-mobile-weapons { position:absolute; left:50%; transform:translateX(-50%); top:max(10px,env(safe-area-inset-top)); display:flex; gap:5px; pointer-events:none; }
-#wawa-mobile-weapons .wawa-mob-btn { position:static; min-width:36px; height:38px; font-size:11px; pointer-events:auto; }
+#wawa-mob-fire { right:0; bottom:30px; min-width:54px; width:54px; height:54px; border-radius:50%; background:linear-gradient(145deg,#f16a61,#a91e2c); border-color:#ffd4ce; font-size:11px; }
+#wawa-mob-aim { right:68px; bottom:72px; }
+#wawa-mob-jump { right:0; bottom:112px; }
+#wawa-mob-reload { right:68px; bottom:18px; }
+#wawa-mob-interact { right:132px; bottom:18px; }
+#wawa-mob-sprint { right:132px; bottom:72px; }
+#wawa-mobile-top { position:absolute; right:max(9px,env(safe-area-inset-right)); top:max(9px,env(safe-area-inset-top)); display:flex; gap:9px; pointer-events:none; }
+#wawa-mobile-top .wawa-mob-btn { position:static; min-width:35px; height:32px; font-size:9px; pointer-events:auto; }
+#wawa-mobile-build { position:absolute; left:50%; transform:translateX(-50%); bottom:max(10px,env(safe-area-inset-bottom)); display:flex; gap:9px; pointer-events:none; }
+#wawa-mobile-build .wawa-mob-btn { position:static; min-width:36px; height:34px; font-size:9px; pointer-events:auto; }
+#wawa-mobile-weapons { position:absolute; left:50%; transform:translateX(-50%); top:max(52px,calc(env(safe-area-inset-top) + 42px)); display:flex; gap:9px; pointer-events:none; }
+#wawa-mobile-weapons .wawa-mob-btn { position:static; min-width:32px; height:32px; font-size:10px; pointer-events:auto; }
 @media (orientation:portrait) and (pointer:coarse) {
  #wawa-mobile-controls:after { content:'ROTATE YOUR DEVICE FOR THE BEST EXPERIENCE'; position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); background:#071421eF; border:1px solid #fff8; border-radius:10px; padding:12px 16px; font-size:12px; font-weight:900; text-align:center; width:min(78vw,300px); box-shadow:0 5px 22px #0009; pointer-events:none; }
+}
+
+@media (pointer:coarse), (max-width:900px) {
+  .og-mm { width:clamp(82px,15vw,112px) !important; height:clamp(82px,15vw,112px) !important; right:8px !important; top:8px !important; border-width:2px !important; box-shadow:0 3px 10px #0008 !important; }
+  .og-info { right:8px !important; top:clamp(104px,17vw,128px) !important; width:150px !important; }
+  .og-info .r { font-size:14px !important; gap:7px !important; }
+  .og-info .lbl { font-size:10px !important; }
 }
 </style>
 
@@ -27175,9 +27182,11 @@ Game.boot().catch(e => {
   }
   function makeButton(id,label,key,kind='hold'){
     const b=document.createElement('button');b.type='button';b.id=id;b.className='wawa-mob-btn';b.textContent=label;
-    const down=e=>{e.preventDefault();e.stopPropagation();try{b.setPointerCapture(e.pointerId);}catch(_){}b.classList.add('active');if(kind==='hold')code(key,true);else window.OG?.Input?.sim?.tap(key);};
-    const up=e=>{e.preventDefault();e.stopPropagation();b.classList.remove('active');if(kind==='hold')code(key,false);};
-    b.addEventListener('pointerdown',down);b.addEventListener('pointerup',up);b.addEventListener('pointercancel',up);b.addEventListener('lostpointercapture',up);
+    let dragPointer=null,dragLast=null;
+    const down=e=>{e.preventDefault();e.stopPropagation();dragPointer=e.pointerId;dragLast={x:e.clientX,y:e.clientY};try{b.setPointerCapture(e.pointerId);}catch(_){}b.classList.add('active');if(kind==='hold')code(key,true);else window.OG?.Input?.sim?.tap(key);};
+    const move=e=>{if(e.pointerId!==dragPointer||!dragLast)return;e.preventDefault();e.stopPropagation();const dx=e.clientX-dragLast.x,dy=e.clientY-dragLast.y;dragLast={x:e.clientX,y:e.clientY};if(Math.abs(dx)+Math.abs(dy)>0)window.OG?.Input?.sim?.mouse?.(dx*1.45,dy*1.35);};
+    const up=e=>{if(e.pointerId!==dragPointer)return;e.preventDefault();e.stopPropagation();b.classList.remove('active');if(kind==='hold')code(key,false);dragPointer=null;dragLast=null;};
+    b.addEventListener('pointerdown',down);b.addEventListener('pointermove',move);b.addEventListener('pointerup',up);b.addEventListener('pointercancel',up);b.addEventListener('lostpointercapture',up);
     return b;
   }
   function build(){
