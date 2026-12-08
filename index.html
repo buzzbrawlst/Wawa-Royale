@@ -26901,8 +26901,8 @@ Game.boot().catch(e => {
 // PRIVATE ONLINE ROOMS — movement and building sync.
 (() => {
   const SERVER='https://wawa-royale-multiplayer.onrender.com';
-  let socket=null,roomCode=null,remote=null,remoteId=null,ready=false,acc=0;
-  let panel,status,codeLabel,modeSel,codeInput;
+  let socket=null,roomCode=null,remote=null,remoteId=null,ready=false,acc=0,activeMode=null,teamBadge=null;
+  let panel,status,codeLabel,modeSel,codeInput,partyLabel,startDuos;
   const node=(tag,txt)=>{const n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;return n;};
   const css=(n,s)=>(n.style.cssText=s,n);
   function setStatus(t){if(status)status.textContent=t;}
@@ -26916,9 +26916,12 @@ Game.boot().catch(e => {
         socket.on('connect',()=>setStatus('Connected to online server'));
         socket.on('connect_error',()=>setStatus('Server waking up or connection unavailable…'));
         socket.on('disconnect',()=>setStatus('Connection lost — reconnecting…'));
-        socket.on('peerJoined',d=>{if(window.OG.ready)addRemote(d.id);});
-        socket.on('roomState',d=>{for(const p of (d.peers||[]))addRemote(p.id);});
-        socket.on('peerLeft',()=>{removeRemote();setStatus('The other player left');});
+        socket.on('peerJoined',d=>{if(window.OG.ready)addRemote(d.player||{id:d.id});updateParty(d);});
+        socket.on('roomState',d=>{updateParty(d);for(const p of (d.peers||[]))addRemote(p);});
+        socket.on('peerLeft',d=>{if(!d?.id||d.id===remoteId)removeRemote();setStatus('The other player left');});
+        socket.on('playerCosmetics',d=>{if(d?.id===remoteId)applyRemoteLoadout(d.loadout);});
+        socket.on('playerProfile',d=>{if(d?.id===remoteId&&remote)remote.name=String(d.name||'Teammate').slice(0,18);});
+        socket.on('matchStarted',d=>{if(d?.mode==='duos')begin('duos',true).catch(e=>setStatus(e.message));});
         socket.on('playerState',receiveState);
         socket.on('buildPlaced',receiveBuild);
         socket.on('buildDamaged',receiveBuildDamage);
@@ -26930,35 +26933,65 @@ Game.boot().catch(e => {
       document.head.appendChild(sc);
     });
   }
-  async function begin(mode){
-    const O=window.OG;
-    const gameMode=mode==='freebuild'?'playground':'boxfights';
+  async function begin(mode,fromServer=false){
+    const O=window.OG;activeMode=mode;
+    const gameMode=mode==='freebuild'?'playground':mode==='duos'?'duos':'boxfights';
     await O.Game.startMatch({mode:gameMode,bots:0,skipMatchmaking:true,skipIsland:true,noStorm:true,matchmakingTime:0});
     O.Combat.enabled=mode!=='freebuild';
     if(mode==='freebuild')O.Build.infiniteMats=true;
-    setStatus(mode==='freebuild'?'Free Build room ready':'1v1 online build duel ready');
-    for(const id of (window.__onlinePending||[]))addRemote(id);
+    setStatus(mode==='freebuild'?'Free Build room ready':mode==='duos'?'Duos match ready':'1v1 online build duel ready');
+    for(const profile of (window.__onlinePending||[]))addRemote(profile);
     window.__onlinePending=[];
   }
-  function addRemote(id){
+  function addRemote(profile){
+    const id=typeof profile==='string'?profile:profile?.id;
     if(!roomCode||!id||remoteId===id)return;
     const O=window.OG,me=O.Actors.player;
-    if(!me){window.__onlinePending=window.__onlinePending||[];window.__onlinePending.push(id);return;}
+    if(!me){window.__onlinePending=window.__onlinePending||[];window.__onlinePending.push(profile);return;}
     removeRemote();remoteId=id;
-    remote=new O.Actor({name:'Friend',isPlayer:false,team:me.team+100000,loadout:{skin:'default',backbling:'none',pickaxe:'default',glider:'default',contrail:'none',emotes:['dance']}});
+    const loadout=profile&&typeof profile==='object'&&profile.loadout?profile.loadout:{skin:'default',hat:'none',backbling:'none',pickaxe:'default',glider:'default',contrail:'none',emotes:['dance']};
+    remote=new O.Actor({name:(profile&&profile.name)||'Teammate',isPlayer:false,team:activeMode==='duos'?me.team:me.team+100000,loadout});
     remote.isBot=false;remote.flags.onlineRemote=true;
     O.Actors.add(remote);O.Inventory.create(remote);
     remote.inv.mats.wood=999;remote.inv.mats.brick=999;remote.inv.mats.metal=999;
     try{O.Chars.attach(remote);}catch(e){}
     try{O.Motor.placeOnGround(remote,me.pos.x+5,me.pos.z+5);}catch(e){remote.pos.set(me.pos.x+5,me.pos.y,me.pos.z+5);}
     remote.prevPos.copy(remote.pos);remote.renderPos.copy(remote.pos);
-    setStatus('Friend connected');
+    if(activeMode==='duos')createTeamBadge();
+    setStatus(activeMode==='duos'?'Teammate connected':'Friend connected');
+  }
+  function applyRemoteLoadout(loadout){
+    if(!remote||!loadout)return;
+    remote.loadout=loadout;
+    try{window.OG.Chars.detach(remote);window.OG.Chars.attach(remote);}catch(e){}
+  }
+  function createTeamBadge(){
+    if(teamBadge)return;
+    teamBadge=document.createElement('div');teamBadge.textContent='◆ TEAMMATE';
+    teamBadge.style.cssText='position:fixed;z-index:99998;display:none;pointer-events:none;padding:5px 9px;border:1px solid #b8e8ff;border-radius:6px;background:linear-gradient(135deg,#087fcaee,#06416fee);color:#fff;font:900 11px Arial,sans-serif;letter-spacing:.7px;text-shadow:0 1px 2px #000;box-shadow:0 3px 12px #0008;transform:translate(-50%,-100%);white-space:nowrap;';
+    document.body.appendChild(teamBadge);
+  }
+  function updateTeamBadge(){
+    if(!teamBadge||!remote||activeMode!=='duos'){if(teamBadge)teamBadge.style.display='none';return;}
+    const O=window.OG,cam=O.Render&&O.Render.camera;
+    if(!cam||!remote.renderPos){teamBadge.style.display='none';return;}
+    const p=remote.renderPos.clone();p.y+=2.25;p.project(cam);
+    if(p.z< -1||p.z>1||Math.abs(p.x)>1.15||Math.abs(p.y)>1.15){teamBadge.style.display='none';return;}
+    teamBadge.style.display='block';teamBadge.style.left=((p.x*.5+.5)*innerWidth)+'px';teamBadge.style.top=((-p.y*.5+.5)*innerHeight)+'px';
+  }
+  function updateParty(data){
+    if(!partyLabel||!roomCode)return;
+    const members=data?.members||[];const peer=data?.player;
+    const names=members.map(p=>p.name||'Player');
+    if(peer&&!names.includes(peer.name))names.push(peer.name);
+    partyLabel.textContent=names.length?('PARTY  '+names.join('  +  ')):'Waiting for teammate…';
+    if(startDuos){startDuos.style.display=activeMode==='duos'||modeSel?.value==='duos'?'block':'none';startDuos.disabled=members.length!==2;startDuos.style.opacity=startDuos.disabled?'.45':'1';}
   }
   function removeRemote(){
-    if(!remote)return;const O=window.OG;
-    try{O.Chars.detach(remote);}catch(e){}
-    try{O.Actors.remove(remote);}catch(e){}
+    const O=window.OG;
+    if(remote){try{O.Chars.detach(remote);}catch(e){}try{O.Actors.remove(remote);}catch(e){}}
     remote=null;remoteId=null;
+    if(teamBadge)teamBadge.style.display='none';
   }
   function sendState(){
     if(!roomCode||!socket||!socket.connected||!remote)return;
@@ -27008,20 +27041,25 @@ Game.boot().catch(e => {
     const title=css(node('div','PRIVATE ONLINE'),'font-size:17px;font-weight:900;color:#9edcff;margin-bottom:10px;');
     status=css(node('div','Create a private room or join a friend'),'font-size:12px;opacity:.85;margin-bottom:10px;');
     modeSel=css(node('select'),'width:100%;padding:9px;margin-bottom:8px;background:#17283b;color:#fff;border:1px solid #6aa8d8;border-radius:5px;');
-    for(const [v,t] of [['1v1','Private 1v1 (build duel)'],['freebuild','Private Free Build']]){const o=node('option',t);o.value=v;modeSel.appendChild(o);}
+    for(const [v,t] of [['duos','Duos Party Lobby'],['1v1','Private 1v1 (build duel)'],['freebuild','Private Free Build']]){const o=node('option',t);o.value=v;modeSel.appendChild(o);}
     const create=css(node('button','CREATE ROOM'),'width:100%;padding:10px;margin-bottom:8px;background:#168bd0;color:#fff;border:0;border-radius:5px;font-weight:900;cursor:pointer;');
     const row=css(node('div'),'display:flex;gap:6px;');
     codeInput=css(node('input'),'flex:1;min-width:0;padding:9px;background:#17283b;color:#fff;border:1px solid #6aa8d8;border-radius:5px;text-transform:uppercase;');codeInput.placeholder='ROOM CODE';
     const join=css(node('button','JOIN'),'padding:9px 13px;background:#273e56;color:white;border:1px solid #6aa8d8;border-radius:5px;font-weight:900;cursor:pointer;');row.append(codeInput,join);
     codeLabel=css(node('div','Not in a room'),'margin-top:10px;padding:9px;background:#111d2b;border-radius:5px;text-align:center;letter-spacing:1px;');
+    partyLabel=css(node('div','No party yet'),'margin-top:8px;padding:9px;background:#10243a;border:1px solid #3a6d91;border-radius:5px;text-align:center;font-size:11px;letter-spacing:.4px;');
+    startDuos=css(node('button','START DUOS'),'display:none;width:100%;padding:10px;margin-top:8px;background:#168bd0;color:#fff;border:0;border-radius:5px;font-weight:900;cursor:pointer;');
     const leave=css(node('button','LEAVE ROOM'),'display:none;width:100%;padding:9px;margin-top:8px;background:#7b2632;color:#fff;border:0;border-radius:5px;font-weight:900;cursor:pointer;');
     const close=css(node('button','CLOSE'),'position:absolute;right:10px;top:10px;background:transparent;color:white;border:0;cursor:pointer;');close.onclick=()=>panel.style.display='none';
-    create.onclick=async()=>{try{await connect();socket.emit('createRoom',{mode:modeSel.value},async r=>{if(!r||!r.ok){setStatus(r?.error||'Room creation failed');return;}showCode(r.code);leave.style.display='block';setStatus('Room created — share the code');await begin(r.mode);});}catch(e){setStatus(e.message);}};
-    join.onclick=async()=>{try{await connect();socket.emit('joinRoom',{code:codeInput.value},async r=>{if(!r||!r.ok){setStatus(r?.error||'Could not join');return;}showCode(r.code);leave.style.display='block';setStatus('Joining room…');await begin(r.mode);});}catch(e){setStatus(e.message);}};
+    create.onclick=async()=>{try{await connect();socket.emit('createRoom',{mode:modeSel.value,name:'Player',loadout:window.OG.Save.loadout},async r=>{if(!r||!r.ok){setStatus(r?.error||'Room creation failed');return;}showCode(r.code);leave.style.display='block';socket.emit('setCosmetics',window.OG.Save.loadout);if(r.mode==='duos'){activeMode='duos';setStatus('Duos party created — share the code');updateParty(r);startDuos.style.display='block';}else{setStatus('Room created — share the code');await begin(r.mode);}});}catch(e){setStatus(e.message);}};
+    join.onclick=async()=>{try{await connect();socket.emit('joinRoom',{code:codeInput.value,name:'Player',loadout:window.OG.Save.loadout},async r=>{if(!r||!r.ok){setStatus(r?.error||'Could not join');return;}showCode(r.code);leave.style.display='block';socket.emit('setCosmetics',window.OG.Save.loadout);if(r.mode==='duos'){activeMode='duos';setStatus('Joined Duos party — waiting for leader');updateParty(r);startDuos.style.display='none';}else{setStatus('Joining room…');await begin(r.mode);}});}catch(e){setStatus(e.message);}};
+    startDuos.onclick=()=>{if(!socket?.connected)return;socket.emit('startMatch',{},r=>{if(!r?.ok)setStatus(r?.error||'Could not start Duos');else setStatus('Starting Duos…');});};
     leave.onclick=()=>{if(socket)socket.emit('leaveRoom');showCode(null);leave.style.display='none';removeRemote();try{window.OG.Game.returnToLobby({noSummary:true});}catch(e){}setStatus('Left room');};
-    panel.append(title,close,status,modeSel,create,row,codeLabel,leave);document.body.appendChild(panel);
+    panel.append(title,close,status,modeSel,create,row,codeLabel,partyLabel,startDuos,leave);document.body.appendChild(panel);
     const toggle=css(node('button','ONLINE'),'position:fixed;right:18px;top:18px;z-index:99999;padding:11px 17px;background:#078bd1;color:white;border:2px solid white;border-radius:6px;font:900 13px Segoe UI,Arial;cursor:pointer;box-shadow:0 4px 18px #0008;');
     toggle.onclick=()=>panel.style.display=panel.style.display==='none'?'block':'none';document.body.appendChild(toggle);
+    window.OG.Events.on('loadoutChanged',()=>{if(roomCode&&socket?.connected)socket.emit('setCosmetics',window.OG.Save.loadout);});
+    window.OG.Loop.addSystem('onlineTeamMarker',()=>updateTeamBadge(),96);
     window.OG.Events.on('buildPlaced',({piece,actor})=>{
       if(!roomCode||!socket||!socket.connected||actor!==window.OG.Actors.player||!piece?.build)return;
       socket.emit('buildPlaced',{build:buildData(piece)});
@@ -27042,7 +27080,7 @@ Game.boot().catch(e => {
       if(ev.info?.cause==='collapse'||ev.info?.cause==='online')return;
       socket.emit('buildDestroyed',{build:buildData(ev.prop)});
     });
-    window.OG.Loop.addSystem('onlinePlayerSync',dt=>{if(!roomCode)return;acc+=dt;if(acc>=0.05){acc=0;sendState();}},95);
+    window.OG.Loop.addSystem('onlinePlayerSync',dt=>{if(!roomCode)return;acc+=dt;if(acc>=0.05){acc=0;sendState();}updateTeamBadge();},95);
   }
   setTimeout(install,300);
 })();
