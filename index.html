@@ -24418,11 +24418,12 @@ const Game = (() => {
   };
   const MODES = ['solo', 'duos', 'squads', 'playground', 'boxfights', 'zonewars'];
   const PLAYING = new Set(['island', 'bus', 'match']);
-  const MATCH_STATES = new Set(['island', 'bus', 'match', 'end']);
+  const MATCH_STATES = new Set(['island', 'bus', 'match', 'end', 'intermission']);
   let token = 0;               // bumps on every start / reset: stale async continuations abort themselves
   let rng = U.rng(1);
   let inited = false, pausedByGame = false, lastCountdown = -1, spectateClock = 0, pgClock = 0;
   let cfg = null;              // resolved options of the running match
+  const arenaSeries = { active: false, round: 1, playerWins: 0, intermission: 15, autoStarting: false };
   const respawns = [];         // playground respawn queue [{a, t, stage}]
   const deadSince = new Map(); // actor → Loop.time of elimination (spectate / respawn helpers)
 
@@ -24433,6 +24434,32 @@ const Game = (() => {
     Events.emit('matchState', { state: s, prev });
   }
   const devFlag = k => DEV[k] !== undefined && DEV[k] !== '0' && DEV[k] !== 'false';
+  function arenaIntermissionOverlay() {
+    let el = document.getElementById('wawa-arena-intermission');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'wawa-arena-intermission';
+      el.style.cssText = 'position:fixed;inset:0;z-index:100000;display:flex;align-items:center;justify-content:center;background:rgba(3,8,20,.72);backdrop-filter:blur(9px);color:#fff;font-family:Arial,sans-serif;text-align:center;pointer-events:auto;';
+      document.body.appendChild(el);
+    }
+    const left = Math.max(0, Math.ceil(arenaSeries.intermission));
+    el.innerHTML = '<div style="padding:34px 48px;min-width:280px;border:1px solid rgba(255,255,255,.25);border-radius:18px;background:linear-gradient(145deg,rgba(24,43,75,.96),rgba(8,14,30,.96));box-shadow:0 20px 80px #0009"><div style="font-size:13px;font-weight:900;letter-spacing:4px;color:#8bdcff">WAWA ROYALE</div><div style="font-size:38px;font-weight:1000;margin:12px 0 4px">ROUND ' + (arenaSeries.round - 1) + ' COMPLETE</div><div style="font-size:16px;opacity:.8">INTERMISSION</div><div style="font-size:54px;font-weight:1000;margin:18px 0 8px">' + left + '</div><div style="font-size:14px;opacity:.8">NEXT ROUND STARTING</div><div style="margin-top:18px;font-size:14px;font-weight:800;color:#a9dfff">YOUR ROUND WINS: ' + arenaSeries.playerWins + '</div></div>';
+  }
+  function hideArenaIntermission() {
+    const el = document.getElementById('wawa-arena-intermission');
+    if (el) el.remove();
+  }
+  function arenaIntermissionTick(dt) {
+    if (!arenaSeries.active || arenaSeries.autoStarting) return;
+    arenaSeries.intermission = Math.max(0, arenaSeries.intermission - dt);
+    arenaIntermissionOverlay();
+    if (arenaSeries.intermission > 0) return;
+    arenaSeries.autoStarting = true;
+    hideArenaIntermission();
+    const mode = G.mode;
+    G.startMatch({ mode, bots: cfg ? cfg.bots : undefined, skipMatchmaking: true, skipIsland: true, _arenaSeriesContinue: true })
+      .catch(err => { console.error('[Game] arena round restart failed', err); arenaSeries.active = false; arenaSeries.autoStarting = false; G.returnToLobby(); });
+  }
 
   // ---------------------------------------------------------------------------------------------------
   //  BOOT
@@ -24503,6 +24530,7 @@ const Game = (() => {
    * Idempotent: calling it while already in the lobby just re-shows the lobby (closes an open summary).
    */
   G.returnToLobby = (opts = {}) => {
+    arenaSeries.active = false; arenaSeries.autoStarting = false; hideArenaIntermission();
     token++;
     const was = G.state;
     const uiOnSummary = safe('UI.screen', () => UI.screen === 'summary');
@@ -24552,6 +24580,11 @@ const Game = (() => {
     const my = ++token;
     safe('Sound.unlock', () => Sound.unlock());
     const c = resolveOpts(opts);
+    if (!opts._arenaSeriesContinue) {
+      arenaSeries.active = c.mode === 'boxfights' || c.mode === 'zonewars';
+      arenaSeries.round = 1; arenaSeries.playerWins = 0; arenaSeries.intermission = 15; arenaSeries.autoStarting = false;
+    } else { arenaSeries.active = true; arenaSeries.autoStarting = false; }
+    hideArenaIntermission();
     if (MATCH_STATES.has(G.state)) {                       // "play again" from inside a match
       if (G.state !== 'island' && !G.statsRecorded) recordStats(false, true);
       cleanupMatch();
@@ -24923,6 +24956,7 @@ const Game = (() => {
         { const p = Actors.player; if (!p || p.state !== 'bus') setState('match'); }
         matchRules(dt);
         break;
+      case 'intermission': arenaIntermissionTick(dt); break;
       case 'match':
         G.matchTime += dt;
         if (G.graceUntil && Loop.time >= G.graceUntil) {   // dev=match grace period over → damage on
@@ -24993,6 +25027,31 @@ const Game = (() => {
   /** Match decided: freeze storm / damage, Victory Royale for the player's team, stats, 'matchEnd'. */
   function endMatch(winnerTeam) {
     if (G.ended) return;
+    if (arenaSeries.active && (G.mode === 'boxfights' || G.mode === 'zonewars')) {
+      const player = Actors.player;
+      const roundWon = !!(player && winnerTeam !== null && player.team === winnerTeam);
+      if (roundWon) arenaSeries.playerWins++;
+      const roundsPlayed = arenaSeries.round;
+      const playerLosses = roundsPlayed - arenaSeries.playerWins;
+      const seriesFinished = arenaSeries.playerWins >= 2 || playerLosses >= 2 || roundsPlayed >= 3;
+      if (!seriesFinished) {
+        G.ended = true; G.winnerTeam = winnerTeam;
+        Combat.enabled = false; Storm.frozen = true; G.freezeBots = true;
+        G.statsRecorded = true;
+        arenaSeries.round++;
+        arenaSeries.intermission = 15;
+        arenaSeries.autoStarting = false;
+        setState('intermission');
+        safe('UI.show', () => UI.show('hud'));
+        arenaIntermissionOverlay();
+        safe('UI.toast', () => UI.toast('Round complete — next round in 15 seconds'));
+        return;
+      }
+      if (arenaSeries.playerWins >= 2 && player) winnerTeam = player.team;
+      arenaSeries.active = false;
+      hideArenaIntermission();
+      safe('UI.toast', () => UI.toast('Arena series complete — ' + arenaSeries.playerWins + ' round win(s)'));
+    }
     G.ended = true; G.winnerTeam = winnerTeam;
     Combat.enabled = false; Storm.frozen = true; G.freezeBots = true;
     const p = Actors.player;
