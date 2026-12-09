@@ -55,8 +55,44 @@ function cleanLoadout(input) {
   while (out.emotes.length < 4) out.emotes.push(null);
   return out;
 }
+function cleanPlayerState(input) {
+  if (!input || typeof input !== 'object') return null;
+  const n = (v, fallback, min, max) => Number.isFinite(v) ? Math.max(min, Math.min(max, v)) : fallback;
+  if (![input.x, input.y, input.z, input.yaw].every(Number.isFinite)) return null;
+  return {
+    x: n(input.x, 0, -2000, 2000), y: n(input.y, 0, -250, 2500),
+    z: n(input.z, 0, -2000, 2000), yaw: n(input.yaw, 0, -Math.PI * 8, Math.PI * 8),
+    pitch: n(input.pitch, 0, -Math.PI / 2, Math.PI / 2),
+    state: ['ground','knocked','dead','skydive','glide'].includes(input.state) ? input.state : 'ground',
+    crouch: !!input.crouch, sprinting: !!input.sprinting,
+    hp: n(input.hp, 100, 0, 100), shield: n(input.shield, 0, 0, 100),
+    alive: typeof input.alive === 'boolean' ? input.alive : true,
+    updatedAt: Date.now()
+  };
+}
+function cleanWeaponState(input) {
+  if (!input || typeof input !== 'object') return null;
+  const id = String(input.id || input.weapon || '').replace(/[^a-zA-Z0-9_:-]/g, '').slice(0, 40);
+  if (!id) return null;
+  return {
+    id,
+    slot: ['primary','secondary','melee','consumable'].includes(input.slot) ? input.slot : 'primary',
+    ammo: Number.isFinite(input.ammo) ? Math.max(0, Math.min(999, Math.floor(input.ammo))) : null,
+    reloading: !!input.reloading
+  };
+}
+function allowRate(sock, key, max, windowMs = 1000) {
+  const now = Date.now();
+  let bucket = sock.data.rateLimits && sock.data.rateLimits[key];
+  if (!bucket || now - bucket.startedAt >= windowMs) {
+    sock.data.rateLimits = sock.data.rateLimits || {};
+    bucket = sock.data.rateLimits[key] = { startedAt: now, count: 0 };
+  }
+  bucket.count++;
+  return bucket.count <= max;
+}
 function publicPlayer(player) {
-  return { id: player.id, name: player.name, loadout: player.loadout, team: player.team };
+  return { id: player.id, name: player.name, loadout: player.loadout, team: player.team, state: player.state, weapon: player.weapon };
 }
 function publicRoom(room) {
   return {
@@ -66,10 +102,11 @@ function publicRoom(room) {
   };
 }
 function sendRoomState(sock, room) {
-  sock.emit('roomState', {
-    ...publicRoom(room),
-    peers: [...room.players.values()].filter(p => p.id !== sock.id).map(publicPlayer)
-  });
+  const peers = [...room.players.values()].filter(p => p.id !== sock.id);
+  sock.emit('roomState', { ...publicRoom(room), peers: peers.map(publicPlayer) });
+  // Ordered after roomState so the client has created each remote actor before applying its snapshot.
+  for (const peer of peers) if (peer.state) sock.emit('playerState', { from: peer.id, payload: peer.state });
+  for (const peer of peers) if (peer.weapon) sock.emit('weaponState', { from: peer.id, payload: peer.weapon });
 }
 io.on('connection', socket => {
   socket.on('createRoom', ({ mode, name, loadout } = {}, reply = () => {}) => {
@@ -95,7 +132,7 @@ io.on('connection', socket => {
   function join(sock, room, reply, profile = {}) {
     const player = {
       id: sock.id, name: cleanName(profile.name),
-      loadout: cleanLoadout(profile.loadout),
+      loadout: cleanLoadout(profile.loadout), state: null, weapon: null,
       team: room.mode === 'duos' ? 'A' : null
     };
     room.players.set(sock.id, player);
@@ -106,13 +143,14 @@ io.on('connection', socket => {
     sock.to(room.code).emit('peerJoined', { id: sock.id, player: publicPlayer(player), players: room.players.size });
     sendRoomState(sock, room);
   }
+  socket.data.rateLimits = {};
   socket.on('setCosmetics', loadout => {
     const room = rooms.get(socket.data.room);
     const player = room && room.players.get(socket.id);
     if (!room || !player) return;
     player.loadout = cleanLoadout(loadout);
     room.updatedAt = Date.now();
-    socket.to(room.code).emit('playerCosmetics', { id: socket.id, loadout: player.loadout });
+    io.to(room.code).emit('playerCosmetics', { id: socket.id, loadout: player.loadout });
   });
   socket.on('setPlayerName', name => {
     const room = rooms.get(socket.data.room);
@@ -138,20 +176,42 @@ io.on('connection', socket => {
     room.updatedAt = Date.now();
     socket.to(room.code).emit('roomMap', { map: room.map });
   });
-  const relay = ['playerState', 'buildPlaced', 'buildDamaged', 'buildDestroyed', 'buildEdited', 'playerDamage', 'combatAction', 'weaponState', 'matchSignal'];
-  const eventLimits = { playerState: 1200, buildPlaced: 1000, buildDamaged: 500, buildDestroyed: 500, playerDamage: 300 };
+  socket.on('playerState', payload => {
+    const room = rooms.get(socket.data.room);
+    const player = room && room.players.get(socket.id);
+    if (!room || !player || !allowRate(socket, 'playerState', 30)) return;
+    let bytes = 0;
+    try { bytes = JSON.stringify(payload).length; } catch (_) { return; }
+    if (bytes > 1200) return;
+    const state = cleanPlayerState(payload);
+    if (!state) return;
+    player.state = state;
+    room.updatedAt = Date.now();
+    socket.to(room.code).emit('playerState', { from: socket.id, payload: state });
+  });
+  socket.on('weaponState', payload => {
+    const room = rooms.get(socket.data.room);
+    const player = room && room.players.get(socket.id);
+    if (!room || !player || !allowRate(socket, 'weaponState', 12)) return;
+    const weapon = cleanWeaponState(payload);
+    if (!weapon) return;
+    player.weapon = weapon;
+    room.updatedAt = Date.now();
+    socket.to(room.code).emit('weaponState', { from: socket.id, payload: weapon });
+  });
+  const relay = ['buildPlaced', 'buildDamaged', 'buildDestroyed', 'buildEdited', 'playerDamage', 'combatAction', 'matchSignal'];
+  const eventLimits = { buildPlaced: 1000, buildDamaged: 500, buildDestroyed: 500, playerDamage: 300 };
   for (const event of relay) socket.on(event, payload => {
     const room = rooms.get(socket.data.room);
     if (!room || !room.players.has(socket.id) || !payload || typeof payload !== 'object') return;
     let bytes = 0;
     try { bytes = JSON.stringify(payload).length; } catch (_) { return; }
     if (bytes > (eventLimits[event] || 2000)) return;
+    if (!allowRate(socket, event, event === 'playerDamage' ? 15 : event.startsWith('build') ? 30 : 20)) return;
     if (event === 'buildDamaged' && (!Number.isFinite(payload.amount) || payload.amount <= 0 || payload.amount > 1000)) return;
     if (event === 'playerDamage') {
       if (!Number.isFinite(payload.amount) || payload.amount <= 0 || payload.amount > 150 || typeof payload.weapon !== 'string' || payload.weapon.length > 40 || typeof payload.head !== 'boolean' || !['bullet','explosion','melee'].includes(payload.type)) return;
-      const now = Date.now();
-      if (!socket.data.damageWindow || now - socket.data.damageWindow.startedAt >= 1000) socket.data.damageWindow = { startedAt: now, count: 0 };
-      if (++socket.data.damageWindow.count > 15) return;
+      // Damage remains a validated combat event; clients cannot exceed the per-second event budget.
     }
     if ((event === 'buildPlaced' || event === 'buildDamaged' || event === 'buildDestroyed') &&
         (!payload.build || !['wall','floor','ramp','cone'].includes(payload.build.type) ||
