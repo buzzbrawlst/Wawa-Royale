@@ -24564,7 +24564,7 @@ const Game = (() => {
     if (mode !== 'playground') map = MAP_PRESETS[Math.floor(Math.random() * MAP_PRESETS.length)].id;
     let bots = o.bots !== undefined ? +o.bots : DEV.bots !== undefined ? +DEV.bots : DEV.dev ? 10 : +Settings.get('botCount');
     if (!Number.isFinite(bots)) bots = 99; bots = U.clamp(Math.round(bots), 0, 99);
-    if (mode === 'playground') bots = 0; // Free Build is just the player and the baseplate.
+    if (mode === 'playground') bots = 0; // Creative is a private island with no NPCs.
     if (mode === 'boxfights') bots = Math.min(bots, 12);
     if (mode === 'zonewars') bots = Math.min(bots, 24);
     let islandTime = o.islandTime !== undefined ? +o.islandTime : DEV.island !== undefined ? +DEV.island : +Settings.get('islandTimer');
@@ -24703,7 +24703,7 @@ const Game = (() => {
     }
     if (player) safe('Player.possess', () => Player.possess(player));
     safe('Loot.initMatch', () => Loot.initMatch(rng));
-    // Free Build intentionally has no world loot; weapons come from its selector.
+    // Creative intentionally has no world loot; building materials are unlimited.
   }
 
   // ---------------------------------------------------------------------------------------------------
@@ -24770,13 +24770,16 @@ const Game = (() => {
     const matrix = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion(), new THREE.Vector3(w, h, d));
     return { geo: 'box', mat, m: matrix };
   }
-  function spawnCreativePrefab(kind) {
+  function saveCreativeLayout() {
+    try { localStorage.setItem('wawa-creative-island-v1', JSON.stringify(G._creativeLayout || [])); } catch (e) { console.warn('[Creative] Island save unavailable', e); }
+  }
+  function spawnCreativePrefab(kind, savedPosition = null, persist = true) {
     const a = Actors.player;
     if (!a || G.mode !== 'playground' || !a.alive) return;
     const placed = G._creativeProps || (G._creativeProps = []);
     if (placed.length >= 120) { safe('UI.toast', () => UI.toast('Island prop limit reached — delete a prop first')); return; }
-    const x = Math.round((a.pos.x - Math.sin(a.yaw) * 14) / 5) * 5;
-    const z = Math.round((a.pos.z - Math.cos(a.yaw) * 14) / 5) * 5;
+    const x = savedPosition ? savedPosition.x : Math.round((a.pos.x - Math.sin(a.yaw) * 14) / 5) * 5;
+    const z = savedPosition ? savedPosition.z : Math.round((a.pos.z - Math.cos(a.yaw) * 14) / 5) * 5;
     const y = 150, parts = [], colliders = [];
     const add = (w,h,d,px,py,pz,mat='wood') => {
       parts.push(creativePart(w,h,d,px,py,pz,mat));
@@ -24797,12 +24800,14 @@ const Game = (() => {
     const prop = Props.create({ kind:'creative_prefab_'+kind, mat:'wood', hp:999999, invulnerable:true, temp:true, silent:true,
       pos:new THREE.Vector3(x,y,z), parts, colliders });
     placed.push(prop);
+    if (persist) { (G._creativeLayout || (G._creativeLayout = [])).push({ kind, x, z }); saveCreativeLayout(); }
     safe('UI.toast', () => UI.toast(kind[0].toUpperCase()+kind.slice(1)+' added to island'));
   }
   function removeLastCreativeProp() {
     const placed = G._creativeProps || [];
     const prop = placed.pop();
     if (prop && !prop.removed) Props.remove(prop);
+    if (prop && G._creativeLayout && G._creativeLayout.length) { G._creativeLayout.pop(); saveCreativeLayout(); }
     safe('UI.toast', () => UI.toast(prop ? 'Last prop removed' : 'Nothing to undo'));
   }
   function showCreativeTools() {
@@ -24824,16 +24829,16 @@ const Game = (() => {
     section('BUILD PIECES');
     for(const type of ['wall','floor','ramp','cone']) button(type.toUpperCase(),()=>{
       const p=Player; if(!p)return;
-      p.buildType=type;p.buildMat='metal';p.buildMode=true;
-      if(p.actor&&p.actor.flags)p.actor.flags.infiniteMats=true;
+      p.buildMat='metal';if(p.actor&&p.actor.flags)p.actor.flags.infiniteMats=true;p.enterBuild(type);
       safe('UI.toast',()=>UI.toast(type.toUpperCase()+' selected — use the normal build placement controls'));
     });
-    button('STOP BUILDING',()=>{Player.buildMode=false;if(Player.actor)Player.actor.building=false;});
+    button('STOP BUILDING',()=>Player.exitBuild());
     section('ISLAND TOOLS');
     button('↶  Undo last prop',removeLastCreativeProp);
     button('CLEAR MY PROPS',()=>{
       const placed=G._creativeProps||[];
       for(const prop of placed.splice(0))if(prop&&!prop.removed)Props.remove(prop);
+      G._creativeLayout=[]; saveCreativeLayout();
       safe('UI.toast',()=>UI.toast('Your placed props were cleared'));
     });
     const tip=document.createElement('div');tip.textContent='Place prefabs in front of you. Use your normal movement and camera controls to explore the island.';tip.style.cssText='margin-top:10px;padding-top:9px;border-top:1px solid #ffffff24;color:#b9cde0;font-size:11px;';panel.appendChild(tip);
@@ -24899,7 +24904,7 @@ const Game = (() => {
   /** Start a compact POI-based playlist without the starter island or Battle Bus. */
   function enterArenaMatch(c) {
     const freeBuild = c.mode === 'playground';
-    const preset = freeBuild ? { id: 'freebuild', name: 'Free Build', poi: null, radius: 0 } : (MAP_PRESETS.find(m => m.id === c.map) || MAP_PRESETS[0]);
+    const preset = freeBuild ? { id: 'freebuild', name: 'Creative', poi: null, radius: 0 } : (MAP_PRESETS.find(m => m.id === c.map) || MAP_PRESETS[0]);
     const dedicatedArena = c.mode === 'boxfights' ? buildBoxFightArena() : c.mode === 'zonewars' ? buildZoneWarsArena() : null;
     // Free Build and the two FFA arenas use their own coordinates; standard playlists keep their POI spawns.
     const poi = freeBuild || dedicatedArena ? { x: 0, z: 0, r: 0 } : (World.poiById(preset.poi) || World.nearestPoi(0, 0) || CFG.POIS[0]);
@@ -24941,7 +24946,12 @@ const Game = (() => {
         if (player.inv && player.inv.mats) for (const k of Object.keys(player.inv.mats)) player.inv.mats[k] = 999;
       }
       G._creativeProps = [];
+      try {
+        const saved = JSON.parse(localStorage.getItem('wawa-creative-island-v1') || '[]');
+        G._creativeLayout = Array.isArray(saved) ? saved.filter(v => v && ['cube','platform','pillar','arch','tower','stairs'].includes(v.kind) && Number.isFinite(v.x) && Number.isFinite(v.z)).slice(0,120) : [];
+      } catch (e) { G._creativeLayout = []; }
       showCreativeTools();
+      for (const saved of G._creativeLayout.slice()) spawnCreativePrefab(saved.kind, saved, false);
     } else {
       for (const a of Actors.list) giveKit(a);
       hideCreativeTools();
@@ -24951,7 +24961,7 @@ const Game = (() => {
     if (c.mode === 'playground') {
       Combat.enabled = false;
       Storm.frozen = true;
-      safe('UI.toast', () => UI.toast('Free Build — unlimited materials, no storm or player damage'));
+      safe('UI.toast', () => UI.toast('Creative — build and decorate your island. No storm or player damage.'));
     } else {
       Combat.enabled = true;
       if (c.mode === 'zonewars' || (c.mode !== 'boxfights' && c.map !== 'wawa')) {
@@ -25873,7 +25883,7 @@ const UI = (() => {
   function startMatchmakingAnim() {
     clearInterval(mmTimer); let n = 1; const total = 1 + (+Settings.get('botCount') || 0);
     const cnt = document.getElementById('og-mm-count'), md = document.getElementById('og-mm-mode');
-    if (md) md.textContent = ({ solo: 'Solo', duos: 'Duos', squads: 'Squads', playground: 'Free Build', boxfights: 'Box Fights', zonewars: 'Zone Wars' })[Settings.get('mode')] || 'Solo';
+    if (md) md.textContent = ({ solo: 'Solo', duos: 'Duos', squads: 'Squads', playground: 'Creative', boxfights: 'Box Fights', zonewars: 'Zone Wars' })[Settings.get('mode')] || 'Solo';
     mmTimer = setInterval(() => { if (UIo.screen !== 'matchmaking') { clearInterval(mmTimer); return; } n = Math.min(total, n + 1 + Math.floor(Math.random() * 9)); if (cnt) cnt.textContent = 'Players found: ' + n + ' / ' + total; }, 90);
   }
 
@@ -26259,7 +26269,7 @@ const Menus = (() => {
     { id: 'squads', name: 'Squads', desc: 'You + 3 AI teammates. Team up.' },
     { id: 'boxfights', name: 'Box Fights', desc: 'Fast close-range build fights. 12 bots max.' },
     { id: 'zonewars', name: 'Zone Wars', desc: 'Start in the arena with a fast-closing storm.' },
-    { id: 'playground', name: 'Free Build', desc: 'No storm or player damage. Infinite mats and respawns.' },
+    { id: 'playground', name: 'Creative', desc: 'Build and decorate a private island with unlimited materials.' },
   ];
 
   M.init = container => {
