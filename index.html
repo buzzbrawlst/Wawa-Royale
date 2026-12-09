@@ -11599,8 +11599,15 @@ const Build = (() => {
       for (const x of xs) pts.push([x, 0.02, G / 2 - 0.1]);
       for (const t of [0.25, 0.5, 0.75]) pts.push([half * 1.25, t * H - 0.1, G / 2 - t * G]);
     } else {
-      const hc = cornerHeights(shape.raised);
-      for (let i = 0; i < 4; i++) { const a = CORN[i], b = CORN[(i + 1) % 4]; pts.push([a[0] * 0.96, hc[i] + 0.02, a[1] * 0.96]); pts.push([(a[0] + b[0]) / 2 * 0.96, (hc[i] + hc[(i + 1) % 4]) / 2 + 0.02, (a[1] + b[1]) / 2 * 0.96]); }
+      // Cone geometry is inset from the 5 m grid (1.8 m half-width when unedited).
+      // Test contact against the cone's REAL footprint, not CORN's full-cell corners:
+      // the old full-cell samples could miss the terrain / supporting floor under the cone.
+      const hc = cornerHeights(shape.raised), corners = coneCorners(shape.raised);
+      for (let i = 0; i < 4; i++) {
+        const a = corners[i], b = corners[(i + 1) % 4];
+        pts.push([a[0] * 0.96, hc[i] + 0.02, a[1] * 0.96]);
+        pts.push([(a[0] + b[0]) * 0.48, (hc[i] + hc[(i + 1) % 4]) * 0.5 + 0.02, (a[1] + b[1]) * 0.48]);
+      }
     }
     return pts;
   }
