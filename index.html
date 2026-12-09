@@ -25352,6 +25352,8 @@ const UI = (() => {
   .og-bp-reward.premium{background:linear-gradient(160deg,rgba(113,81,37,.85),rgba(39,30,24,.96));border-color:rgba(255,210,110,.38)}
   .og-bp-reward.unlocked{border-color:#7bdcff;box-shadow:inset 0 0 18px rgba(80,195,240,.13)}
   .og-bp-reward-art{font-size:34px;filter:drop-shadow(0 3px 4px #000)}
+  .og-bp-reward-art canvas{width:76px;height:76px;object-fit:contain;filter:drop-shadow(0 3px 4px #000)}
+  .og-bp-reward-art svg{width:70px;height:70px;filter:drop-shadow(0 3px 4px #000)}
   .og-bp-reward b{font-size:12px;text-transform:uppercase}.og-bp-reward .og-btn{font-size:12px;padding:6px 10px;margin:2px}
   .og-bp-quests{display:grid;grid-template-columns:repeat(2,minmax(220px,1fr));gap:9px}
   .og-bp-quests>.og-h3{grid-column:1/-1;margin:2px 0}
@@ -26003,7 +26005,7 @@ const Menus = (() => {
   M.init = container => {
     host = container;
     topbar = h('div', { class: 'topbar og-i' });
-    const logo = h('div', { class: 'logo og-t', html: 'OG <b>Battle</b> Royale' });
+    const logo = h('div', { class: 'logo og-t', html: 'WAWA <b>ROYALE</b>' });
     const tabs = h('div', { class: 'tabs' });
     for (const [id, label] of [['play', 'Play'], ['battlepass', 'Battle Pass'], ['locker', 'Locker'], ['shop', 'Item Shop'], ['career', 'Career'], ['settings', 'Settings']]) {
       const b = h('button', { class: 'tab', text: label, on: { click: () => { sfx('ui_click'); M.setTab(id); }, mouseenter: () => sfx('ui_hover', 0.3) } }); tabs.appendChild(b); tabBtns[id] = b;
@@ -26232,108 +26234,22 @@ const Menus = (() => {
   // =================================================================================================
   //  BATTLE PASS — seasonal tiers, free/premium rewards and persistent field assignments.
   // =================================================================================================
-  const PASS_REWARDS = [
-    { tier: 1, track: 'free', key: 'hats:beanie', name: 'Cozy Beanie' },
-    { tier: 2, track: 'premium', key: 'skins:ninja', name: 'Midnight Wawa' },
-    { tier: 3, track: 'free', key: 'backblings:shield', name: 'Round Shield' },
-    { tier: 4, track: 'premium', key: 'hats:crown', name: 'Tiny Crown' },
-    { tier: 5, track: 'free', key: 'pickaxes:squeak', name: 'Pick Squeak' },
-    { tier: 6, track: 'premium', key: 'backblings:wings', name: 'Feather Wings' },
-    { tier: 7, track: 'free', key: 'gliders:sunset', name: 'Sunset Parafoil' },
-    { tier: 8, track: 'premium', key: 'gliders:dragon', name: 'Dragon Wings' },
-    { tier: 9, track: 'free', key: 'skins:llama', name: 'Cream Wawa' },
-    { tier: 10, track: 'premium', key: 'skins:cuddle', name: 'Rose Wawa' },
-    { tier: 11, track: 'free', key: 'hats:beanie', name: 'Cozy Beanie · S2' },
-    { tier: 12, track: 'premium', key: 'skins:ninja', name: 'Midnight Wawa · S2' },
-    { tier: 13, track: 'free', key: 'backblings:shield', name: 'Round Shield · S2' },
-    { tier: 14, track: 'premium', key: 'hats:crown', name: 'Tiny Crown · S2' },
-    { tier: 15, track: 'free', key: 'pickaxes:squeak', name: 'Pick Squeak · S2' },
-    { tier: 16, track: 'premium', key: 'backblings:wings', name: 'Feather Wings · S2' },
-    { tier: 17, track: 'free', key: 'gliders:sunset', name: 'Sunset Parafoil · S2' },
-    { tier: 18, track: 'premium', key: 'gliders:dragon', name: 'Dragon Wings · S2' },
-    { tier: 19, track: 'free', key: 'skins:llama', name: 'Cream Wawa · S2' },
-    { tier: 20, track: 'premium', key: 'skins:cuddle', name: 'Rose Wawa · S2' },
-    { tier: 21, track: 'free', key: 'hats:beanie', name: 'Cozy Beanie · S3' },
-    { tier: 22, track: 'premium', key: 'skins:ninja', name: 'Midnight Wawa · S3' },
-    { tier: 23, track: 'free', key: 'backblings:shield', name: 'Round Shield · S3' },
-    { tier: 24, track: 'premium', key: 'hats:crown', name: 'Tiny Crown · S3' },
-    { tier: 25, track: 'free', key: 'pickaxes:squeak', name: 'Pick Squeak · S3' },
-    { tier: 26, track: 'premium', key: 'backblings:wings', name: 'Feather Wings · S3' },
-    { tier: 27, track: 'free', key: 'gliders:sunset', name: 'Sunset Parafoil · S3' },
-    { tier: 28, track: 'premium', key: 'gliders:dragon', name: 'Dragon Wings · S3' },
-    { tier: 29, track: 'free', key: 'skins:llama', name: 'Cream Wawa · S3' },
-    { tier: 30, track: 'premium', key: 'skins:cuddle', name: 'Rose Wawa · S3' },
-    { tier: 31, track: 'free', key: 'hats:beanie', name: 'Cozy Beanie · S4' },
-    { tier: 32, track: 'premium', key: 'skins:ninja', name: 'Midnight Wawa · S4' },
-    { tier: 33, track: 'free', key: 'backblings:shield', name: 'Round Shield · S4' },
-    { tier: 34, track: 'premium', key: 'hats:crown', name: 'Tiny Crown · S4' },
-    { tier: 35, track: 'free', key: 'pickaxes:squeak', name: 'Pick Squeak · S4' },
-    { tier: 36, track: 'premium', key: 'backblings:wings', name: 'Feather Wings · S4' },
-    { tier: 37, track: 'free', key: 'gliders:sunset', name: 'Sunset Parafoil · S4' },
-    { tier: 38, track: 'premium', key: 'gliders:dragon', name: 'Dragon Wings · S4' },
-    { tier: 39, track: 'free', key: 'skins:llama', name: 'Cream Wawa · S4' },
-    { tier: 40, track: 'premium', key: 'skins:cuddle', name: 'Rose Wawa · S4' },
-    { tier: 41, track: 'free', key: 'hats:beanie', name: 'Cozy Beanie · S5' },
-    { tier: 42, track: 'premium', key: 'skins:ninja', name: 'Midnight Wawa · S5' },
-    { tier: 43, track: 'free', key: 'backblings:shield', name: 'Round Shield · S5' },
-    { tier: 44, track: 'premium', key: 'hats:crown', name: 'Tiny Crown · S5' },
-    { tier: 45, track: 'free', key: 'pickaxes:squeak', name: 'Pick Squeak · S5' },
-    { tier: 46, track: 'premium', key: 'backblings:wings', name: 'Feather Wings · S5' },
-    { tier: 47, track: 'free', key: 'gliders:sunset', name: 'Sunset Parafoil · S5' },
-    { tier: 48, track: 'premium', key: 'gliders:dragon', name: 'Dragon Wings · S5' },
-    { tier: 49, track: 'free', key: 'skins:llama', name: 'Cream Wawa · S5' },
-    { tier: 50, track: 'premium', key: 'skins:cuddle', name: 'Rose Wawa · S5' },
-    { tier: 51, track: 'free', key: 'hats:beanie', name: 'Cozy Beanie · S6' },
-    { tier: 52, track: 'premium', key: 'skins:ninja', name: 'Midnight Wawa · S6' },
-    { tier: 53, track: 'free', key: 'backblings:shield', name: 'Round Shield · S6' },
-    { tier: 54, track: 'premium', key: 'hats:crown', name: 'Tiny Crown · S6' },
-    { tier: 55, track: 'free', key: 'pickaxes:squeak', name: 'Pick Squeak · S6' },
-    { tier: 56, track: 'premium', key: 'backblings:wings', name: 'Feather Wings · S6' },
-    { tier: 57, track: 'free', key: 'gliders:sunset', name: 'Sunset Parafoil · S6' },
-    { tier: 58, track: 'premium', key: 'gliders:dragon', name: 'Dragon Wings · S6' },
-    { tier: 59, track: 'free', key: 'skins:llama', name: 'Cream Wawa · S6' },
-    { tier: 60, track: 'premium', key: 'skins:cuddle', name: 'Rose Wawa · S6' },
-    { tier: 61, track: 'free', key: 'hats:beanie', name: 'Cozy Beanie · S7' },
-    { tier: 62, track: 'premium', key: 'skins:ninja', name: 'Midnight Wawa · S7' },
-    { tier: 63, track: 'free', key: 'backblings:shield', name: 'Round Shield · S7' },
-    { tier: 64, track: 'premium', key: 'hats:crown', name: 'Tiny Crown · S7' },
-    { tier: 65, track: 'free', key: 'pickaxes:squeak', name: 'Pick Squeak · S7' },
-    { tier: 66, track: 'premium', key: 'backblings:wings', name: 'Feather Wings · S7' },
-    { tier: 67, track: 'free', key: 'gliders:sunset', name: 'Sunset Parafoil · S7' },
-    { tier: 68, track: 'premium', key: 'gliders:dragon', name: 'Dragon Wings · S7' },
-    { tier: 69, track: 'free', key: 'skins:llama', name: 'Cream Wawa · S7' },
-    { tier: 70, track: 'premium', key: 'skins:cuddle', name: 'Rose Wawa · S7' },
-    { tier: 71, track: 'free', key: 'hats:beanie', name: 'Cozy Beanie · S8' },
-    { tier: 72, track: 'premium', key: 'skins:ninja', name: 'Midnight Wawa · S8' },
-    { tier: 73, track: 'free', key: 'backblings:shield', name: 'Round Shield · S8' },
-    { tier: 74, track: 'premium', key: 'hats:crown', name: 'Tiny Crown · S8' },
-    { tier: 75, track: 'free', key: 'pickaxes:squeak', name: 'Pick Squeak · S8' },
-    { tier: 76, track: 'premium', key: 'backblings:wings', name: 'Feather Wings · S8' },
-    { tier: 77, track: 'free', key: 'gliders:sunset', name: 'Sunset Parafoil · S8' },
-    { tier: 78, track: 'premium', key: 'gliders:dragon', name: 'Dragon Wings · S8' },
-    { tier: 79, track: 'free', key: 'skins:llama', name: 'Cream Wawa · S8' },
-    { tier: 80, track: 'premium', key: 'skins:cuddle', name: 'Rose Wawa · S8' },
-    { tier: 81, track: 'free', key: 'hats:beanie', name: 'Cozy Beanie · S9' },
-    { tier: 82, track: 'premium', key: 'skins:ninja', name: 'Midnight Wawa · S9' },
-    { tier: 83, track: 'free', key: 'backblings:shield', name: 'Round Shield · S9' },
-    { tier: 84, track: 'premium', key: 'hats:crown', name: 'Tiny Crown · S9' },
-    { tier: 85, track: 'free', key: 'pickaxes:squeak', name: 'Pick Squeak · S9' },
-    { tier: 86, track: 'premium', key: 'backblings:wings', name: 'Feather Wings · S9' },
-    { tier: 87, track: 'free', key: 'gliders:sunset', name: 'Sunset Parafoil · S9' },
-    { tier: 88, track: 'premium', key: 'gliders:dragon', name: 'Dragon Wings · S9' },
-    { tier: 89, track: 'free', key: 'skins:llama', name: 'Cream Wawa · S9' },
-    { tier: 90, track: 'premium', key: 'skins:cuddle', name: 'Rose Wawa · S9' },
-    { tier: 91, track: 'free', key: 'hats:beanie', name: 'Cozy Beanie · S10' },
-    { tier: 92, track: 'premium', key: 'skins:ninja', name: 'Midnight Wawa · S10' },
-    { tier: 93, track: 'free', key: 'backblings:shield', name: 'Round Shield · S10' },
-    { tier: 94, track: 'premium', key: 'hats:crown', name: 'Tiny Crown · S10' },
-    { tier: 95, track: 'free', key: 'pickaxes:squeak', name: 'Pick Squeak · S10' },
-    { tier: 96, track: 'premium', key: 'backblings:wings', name: 'Feather Wings · S10' },
-    { tier: 97, track: 'free', key: 'gliders:sunset', name: 'Sunset Parafoil · S10' },
-    { tier: 98, track: 'premium', key: 'gliders:dragon', name: 'Dragon Wings · S10' },
-    { tier: 99, track: 'free', key: 'skins:llama', name: 'Cream Wawa · S10' },
-    { tier: 100, track: 'premium', key: 'skins:cuddle', name: 'Rose Wawa · S10' }
-  ];
+  // Chapter 1 · Season 1 reward track. Cosmetic rewards use the same catalog as the Locker;
+  // later tiers grant V-Bucks so every tier remains useful without duplicate cosmetic unlocks.
+  const PASS_REWARDS = (() => {
+    const items = [];
+    for (const list of ['skins', 'hats', 'backblings', 'pickaxes', 'gliders', 'contrails', 'emotes']) {
+      for (const item of (COS()[list] || [])) {
+        if (!['default', 'none'].includes(item.id)) items.push({ key: list + ':' + item.id, name: item.name });
+      }
+    }
+    return Array.from({ length: 100 }, (_, i) => {
+      const tier = i + 1, track = tier % 2 ? 'free' : 'premium', item = items[i];
+      return item
+        ? { tier, track, key: item.key, name: item.name }
+        : { tier, track, key: 'vbucks:25', name: '25 V-Bucks' };
+    });
+  })();
   let bpPage = null;
   function buildBattlePass() {
     bpPage = h('div', { class: 'page og-i og-battlepass' });
@@ -26354,12 +26270,24 @@ const Menus = (() => {
     }, 'og-btn ' + (pass.premium ? 'gray' : 'yellow') + ' small');
     const rewards = h('div', { class: 'og-bp-rewards' });
     for (const r of PASS_REWARDS) {
-      const unlocked = level >= r.tier, owned = (Save.data.owned || []).includes(r.key), claimed = (pass.claimed || []).includes(r.tier), premiumLocked = r.track === 'premium' && !pass.premium;
+      const isVbucks = r.key.startsWith('vbucks:'), owned = !isVbucks && (Save.data.owned || []).includes(r.key);
+      const unlocked = level >= r.tier, claimed = (pass.claimed || []).includes(r.tier), premiumLocked = r.track === 'premium' && !pass.premium;
       const canClaim = unlocked && !claimed && !premiumLocked;
-      const card = h('div', { class: 'og-bp-reward ' + r.track + (unlocked ? ' unlocked' : '') }, h('div', { class: 'og-ts', text: `TIER ${r.tier} · ${r.track.toUpperCase()}` }), h('div', { class: 'og-bp-reward-art', text: r.key.startsWith('skins:') ? '🐕' : r.key.startsWith('hats:') ? '🎩' : r.key.startsWith('gliders:') ? '🪂' : r.key.startsWith('backblings:') ? '🎒' : '✨' }), h('b', { text: r.name }),
+      const art = h('div', { class: 'og-bp-reward-art' });
+      if (isVbucks) art.innerHTML = UIK.ICON.vbucks;
+      else {
+        const [list, id] = r.key.split(':');
+        const slot = SLOTS.find(s => s.list === list);
+        if (slot) art.appendChild(artFor(slot, id, true));
+      }
+      const card = h('div', { class: 'og-bp-reward ' + r.track + (unlocked ? ' unlocked' : '') },
+        h('div', { class: 'og-ts', text: `TIER ${r.tier} · ${r.track.toUpperCase()}` }), art, h('b', { text: r.name }),
         btn(claimed ? 'CLAIMED' : premiumLocked ? 'PREMIUM' : canClaim ? 'CLAIM' : 'LOCKED', () => {
           if (!canClaim) { if (premiumLocked) UI.toast('Unlock the Premium Pass first'); else UI.toast('Earn more XP to unlock this tier'); return; }
-          const [list, id] = r.key.split(':'); if (!Save.data.owned.includes(r.key)) Save.data.owned.push(r.key); Save.data.pass.claimed.push(r.tier); Save.save(); M.refresh(); UI.toast(r.name + ' added to your Locker!');
+          if (isVbucks) Save.data.vbucks = (Save.data.vbucks || 0) + Number(r.key.split(':')[1] || 0);
+          else if (!Save.data.owned.includes(r.key)) Save.data.owned.push(r.key);
+          Save.data.pass.claimed.push(r.tier); Save.save(); M.refresh();
+          UI.toast(isVbucks ? r.name + ' added to your balance!' : r.name + ' added to your Locker!');
         }, 'og-btn small ' + (canClaim ? 'yellow' : 'gray')));
       if (owned && !claimed) card.classList.add('already-owned');
       rewards.appendChild(card);
