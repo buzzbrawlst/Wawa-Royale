@@ -24559,7 +24559,7 @@ const Game = (() => {
   function resolveOpts(o = {}) {
     let mode = String(o.mode || DEV.mode || Settings.get('mode') || 'solo').toLowerCase();
     if (!MODES.includes(mode)) mode = 'solo';
-    // Pick a fresh map for each normal match; Free Build is map-free.
+    // Pick a fresh map for each normal match; Creative is map-free.
     let map = 'wawa';
     if (mode !== 'playground') map = MAP_PRESETS[Math.floor(Math.random() * MAP_PRESETS.length)].id;
     let bots = o.bots !== undefined ? +o.bots : DEV.bots !== undefined ? +DEV.bots : DEV.dev ? 10 : +Settings.get('botCount');
@@ -24765,23 +24765,79 @@ const Game = (() => {
     safe('Sound.music', () => Sound.music(null));
     safe('UI.toast', () => UI.toast('Warm up! The Battle Bus launches in ' + Math.ceil(G.islandTimeLeft) + ' s'));
   }
-  function hideFreeBuildWeaponSelector() { const el = document.getElementById('freebuild-weapon-picker'); if (el) el.remove(); }
-  function showFreeBuildWeaponSelector() {
-    hideFreeBuildWeaponSelector();
-    const panel = document.createElement('div'); panel.id = 'freebuild-weapon-picker';
-    panel.style.cssText = 'position:fixed;top:18px;left:18px;z-index:9999;background:rgba(12,20,32,.88);border:1px solid rgba(255,255,255,.35);border-radius:8px;padding:10px 12px;color:#fff;font:600 13px Arial;box-shadow:0 4px 18px #0008;';
-    const label = document.createElement('label'); label.textContent = 'WEAPON SELECTOR  '; label.style.cssText = 'display:block;margin-bottom:7px;letter-spacing:1px;font-size:11px;color:#9edcff;';
-    const select = document.createElement('select'); select.style.cssText = 'min-width:190px;padding:8px;background:#17283b;color:#fff;border:1px solid #6aa8d8;border-radius:4px;font:600 13px Arial;';
-    const ids = Items.WEAPON_IDS.filter(id => Items.DEFS[id]);
-    for (const id of ids) { const opt = document.createElement('option'); opt.value = id; opt.textContent = Items.DEFS[id].name || id; select.appendChild(opt); }
-    select.addEventListener('change', () => {
-      const player = Actors.player; if (!player) return;
-      const item = Items.make(select.value, 2); if (!item) return;
-      Inventory.add(player, item, { equip: true });
-      if (player.inv && player.inv.ammo) for (const k of CFG.AMMO_TYPES) player.inv.ammo[k] = 999;
-      safe('UI.toast', () => UI.toast('Added ' + (item.def.name || select.value)));
+  function hideCreativeTools() { const el = document.getElementById('wawa-creative-tools'); if (el) el.remove(); }
+  function creativePart(w, h, d, x, y, z, mat = 'wood') {
+    const matrix = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion(), new THREE.Vector3(w, h, d));
+    return { geo: 'box', mat, m: matrix };
+  }
+  function spawnCreativePrefab(kind) {
+    const a = Actors.player;
+    if (!a || G.mode !== 'playground' || !a.alive) return;
+    const placed = G._creativeProps || (G._creativeProps = []);
+    if (placed.length >= 120) { safe('UI.toast', () => UI.toast('Island prop limit reached — delete a prop first')); return; }
+    const x = Math.round((a.pos.x - Math.sin(a.yaw) * 14) / 5) * 5;
+    const z = Math.round((a.pos.z - Math.cos(a.yaw) * 14) / 5) * 5;
+    const y = 150, parts = [], colliders = [];
+    const add = (w,h,d,px,py,pz,mat='wood') => {
+      parts.push(creativePart(w,h,d,px,py,pz,mat));
+      colliders.push({ type:'box', c:[px,py,pz], h:[w/2,h/2,d/2], mat, solid:true, bullets:false, sight:true, cam:true, nav:true });
+    };
+    if (kind === 'cube') add(5,5,5,0,2.5,0,'wood');
+    else if (kind === 'platform') add(12,1,12,0,0.5,0,'metal');
+    else if (kind === 'pillar') add(2.5,10,2.5,0,5,0,'brick');
+    else if (kind === 'arch') { add(2,8,2,-4,4,0,'brick'); add(2,8,2,4,4,0,'brick'); add(10,2,2,0,9,0,'brick'); }
+    else if (kind === 'tower') {
+      add(10,1,10,0,0.5,0,'metal');
+      add(1,8,10,-4.5,4.5,0,'wood'); add(1,8,10,4.5,4.5,0,'wood');
+      add(8,8,1,0,4.5,-4.5,'wood'); add(8,8,1,0,4.5,4.5,'wood');
+      add(10,1,10,0,9,0,'metal');
+    } else if (kind === 'stairs') {
+      for (let i=0;i<6;i++) add(8,0.8,1.6,0,0.4+i*0.8, -4+i*1.6,'wood');
+    } else return;
+    const prop = Props.create({ kind:'creative_prefab_'+kind, mat:'wood', hp:999999, invulnerable:true, temp:true, silent:true,
+      pos:new THREE.Vector3(x,y,z), parts, colliders });
+    placed.push(prop);
+    safe('UI.toast', () => UI.toast(kind[0].toUpperCase()+kind.slice(1)+' added to island'));
+  }
+  function removeLastCreativeProp() {
+    const placed = G._creativeProps || [];
+    const prop = placed.pop();
+    if (prop && !prop.removed) Props.remove(prop);
+    safe('UI.toast', () => UI.toast(prop ? 'Last prop removed' : 'Nothing to undo'));
+  }
+  function showCreativeTools() {
+    hideCreativeTools();
+    const panel = document.createElement('section'); panel.id='wawa-creative-tools';
+    panel.style.cssText='position:fixed;left:16px;top:16px;z-index:9999;width:min(292px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;padding:14px;background:rgba(8,18,32,.94);border:1px solid rgba(155,211,255,.55);border-radius:12px;box-shadow:0 12px 36px #0009;color:#fff;font:600 13px/1.35 Segoe UI,Arial,sans-serif;backdrop-filter:blur(12px);';
+    const heading=document.createElement('div'); heading.textContent='CREATIVE ISLAND'; heading.style.cssText='font:900 17px Arial Black,Arial;letter-spacing:1.2px;color:#9fe4ff;margin-bottom:3px;';
+    const sub=document.createElement('div'); sub.textContent='Build, decorate and shape your own space.'; sub.style.cssText='opacity:.72;margin-bottom:12px;';
+    const section=(label)=>{const e=document.createElement('div');e.textContent=label;e.style.cssText='margin:12px 0 7px;color:#ffd95a;font-size:10px;font-weight:900;letter-spacing:1.4px;';panel.appendChild(e);};
+    const button=(label,fn,primary=false)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.style.cssText='width:100%;margin:3px 0;padding:9px 10px;border:1px solid '+(primary?'#6bcaff':'#ffffff30')+';border-radius:7px;background:'+(primary?'#176c9d':'#ffffff12')+';color:#fff;text-align:left;font:700 12px Segoe UI,Arial;cursor:pointer;';b.addEventListener('click',fn);panel.appendChild(b);return b;};
+    panel.append(heading,sub);
+    section('STRUCTURE PREFABS');
+    button('▦  Cube',()=>spawnCreativePrefab('cube'));
+    button('▰  Platform',()=>spawnCreativePrefab('platform'));
+    button('▥  Pillar',()=>spawnCreativePrefab('pillar'));
+    button('⌂  Arch',()=>spawnCreativePrefab('arch'));
+    button('▤  Tower',()=>spawnCreativePrefab('tower'));
+    button('▱  Stairs',()=>spawnCreativePrefab('stairs'));
+    section('BUILD PIECES');
+    for(const type of ['wall','floor','ramp','cone']) button(type.toUpperCase(),()=>{
+      const p=Player; if(!p)return;
+      p.buildType=type;p.buildMat='metal';p.buildMode=true;
+      if(p.actor&&p.actor.flags)p.actor.flags.infiniteMats=true;
+      safe('UI.toast',()=>UI.toast(type.toUpperCase()+' selected — use the normal build placement controls'));
     });
-    panel.append(label, select); document.body.appendChild(panel);
+    button('STOP BUILDING',()=>{Player.buildMode=false;if(Player.actor)Player.actor.building=false;});
+    section('ISLAND TOOLS');
+    button('↶  Undo last prop',removeLastCreativeProp);
+    button('CLEAR MY PROPS',()=>{
+      const placed=G._creativeProps||[];
+      for(const prop of placed.splice(0))if(prop&&!prop.removed)Props.remove(prop);
+      safe('UI.toast',()=>UI.toast('Your placed props were cleared'));
+    });
+    const tip=document.createElement('div');tip.textContent='Place prefabs in front of you. Use your normal movement and camera controls to explore the island.';tip.style.cssText='margin-top:10px;padding-top:9px;border-top:1px solid #ffffff24;color:#b9cde0;font-size:11px;';panel.appendChild(tip);
+    document.body.appendChild(panel);
   }
   // Dedicated FFA arenas. These are temporary props, so Props.resetAll() removes them
   // cleanly between rounds and when returning to the lobby.
@@ -24881,13 +24937,14 @@ const Game = (() => {
       const player = Actors.player;
       if (player) {
         safe('Inventory.create', () => Inventory.create(player));
-        for (const id of ['ar', 'pump', 'smg', 'bolt', 'rocket']) safe('weapon', () => { const it = Items.make(id, 2); if (it) Inventory.add(player, it); });
-        if (player.inv && player.inv.ammo) for (const k of CFG.AMMO_TYPES) player.inv.ammo[k] = 999;
+        player.flags = player.flags || {}; player.flags.infiniteMats = true;
+        if (player.inv && player.inv.mats) for (const k of Object.keys(player.inv.mats)) player.inv.mats[k] = 999;
       }
-      showFreeBuildWeaponSelector();
+      G._creativeProps = [];
+      showCreativeTools();
     } else {
       for (const a of Actors.list) giveKit(a);
-      hideFreeBuildWeaponSelector();
+      hideCreativeTools();
     }
     G.islandTimeLeft = 0; G.matchTime = 0; G.teamsTotal = Combat.teamsAlive(); G.playersTotal = Actors.list.length;
     G.playerEliminated = false; G.ended = false; G.statsRecorded = false; G.summaryShown = false;
