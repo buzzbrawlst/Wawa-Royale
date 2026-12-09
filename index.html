@@ -11041,7 +11041,7 @@ const Build = (() => {
   const T_WALL = 0.24, C_WALL = 0.15;            // visual thickness / collider half thickness
   const T_FLOOR = 0.24, C_FLOOR = 0.14;
   const T_RAMP = 0.3;                            // ramp slab thickness
-  const CONE_H = 2.5, T_CONE = 0.2, C_CONE = 0.15;
+  const CONE_H = 1.25, CONE_EDIT_H = H, T_CONE = 0.2, C_CONE = 0.15;
   const RAMP_ANG = Math.atan2(H, G);             // 38.66° — walkable (Phys walkable ny ≥ 0.64, cos = 0.78)
   const RAMP_LEN = Math.hypot(H, G);             // 6.403 m slab length
   const RAMP_Q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), RAMP_ANG);
@@ -11053,7 +11053,7 @@ const Build = (() => {
   const PLACE_MIN_INTERVAL = 0.035;              // guard against double placement in one tick
   const BUILD_TINT = 0x79caff, EDIT_TINT = 0x18cfff;
   const BLOCK_FRAC = 0.34;                       // fraction of volume samples inside world solids → blocked
-  B.CONE_H = CONE_H;
+  B.CONE_H = CONE_EDIT_H;
 
   // dir → unit grid step (dx, dz) and yaw that faces it (yaw 0 = north (-Z), +π/2 = west)
   const DIRV = [[0, -1], [1, 0], [0, 1], [-1, 0]];
@@ -11378,17 +11378,18 @@ const Build = (() => {
     const s = coneHalfSize(raised);
     return [[-s, -s], [s, -s], [s, s], [-s, s]];
   };
-  const cornerHeights = raised => [0, 1, 2, 3].map(i => raised && raised[i] ? CONE_H : 0);
+  const cornerHeights = raised => [0, 1, 2, 3].map(i => raised && raised[i] ? CONE_EDIT_H : 0);
   /** Height of the cone surface at local (x, z). */
   function coneH(x, z, hc) {
     // A Fortnite-style two-edge cone edit becomes one continuous flat ramp plane.
     const raisedCorners = hc.map(v => v > 0.001);
     const cs = coneHalfSize(raisedCorners);
     const corners = coneCorners(raisedCorners);
-    if (raisedCorners[0] && raisedCorners[1] && !raisedCorners[2] && !raisedCorners[3]) return CONE_H * U.clamp((cs - z) / (2 * cs), 0, 1); // north edge high
-    if (raisedCorners[1] && raisedCorners[2] && !raisedCorners[3] && !raisedCorners[0]) return CONE_H * U.clamp((x + cs) / (2 * cs), 0, 1); // east edge high
-    if (raisedCorners[2] && raisedCorners[3] && !raisedCorners[0] && !raisedCorners[1]) return CONE_H * U.clamp((z + cs) / (2 * cs), 0, 1); // south edge high
-    if (raisedCorners[3] && raisedCorners[0] && !raisedCorners[1] && !raisedCorners[2]) return CONE_H * U.clamp((cs - x) / (2 * cs), 0, 1); // west edge high
+    const apexH = raisedCorners.some(Boolean) ? CONE_EDIT_H : CONE_H;
+    if (raisedCorners[0] && raisedCorners[1] && !raisedCorners[2] && !raisedCorners[3]) return CONE_EDIT_H * U.clamp((cs - z) / (2 * cs), 0, 1); // north edge high
+    if (raisedCorners[1] && raisedCorners[2] && !raisedCorners[3] && !raisedCorners[0]) return CONE_EDIT_H * U.clamp((x + cs) / (2 * cs), 0, 1); // east edge high
+    if (raisedCorners[2] && raisedCorners[3] && !raisedCorners[0] && !raisedCorners[1]) return CONE_EDIT_H * U.clamp((z + cs) / (2 * cs), 0, 1); // south edge high
+    if (raisedCorners[3] && raisedCorners[0] && !raisedCorners[1] && !raisedCorners[2]) return CONE_EDIT_H * U.clamp((cs - x) / (2 * cs), 0, 1); // west edge high
     const ax = Math.abs(x), az = Math.abs(z);
     let i, j;
     if (-z >= ax) { i = 0; j = 1; } else if (x >= az) { i = 1; j = 2; } else if (z >= ax) { i = 2; j = 3; } else { i = 3; j = 0; }
@@ -11396,14 +11397,14 @@ const Build = (() => {
     const det = ci[0] * cj[1] - cj[0] * ci[1];
     let a = (x * cj[1] - cj[0] * z) / det, b = (ci[0] * z - x * ci[1]) / det;
     a = U.clamp(a, 0, 1); b = U.clamp(b, 0, 1); if (a + b > 1) { const ss = a + b; a /= ss; b /= ss; }
-    return CONE_H * (1 - a - b) + hc[i] * a + hc[j] * b;
+    return apexH * (1 - a - b) + hc[i] * a + hc[j] * b;
   }
   const coneKey = raised => 'pb_cone_' + (raised || [0, 0, 0, 0]).map(v => v ? 1 : 0).join('');
   /** Shell geometry of a (possibly edited) cone: top fan + inner fan (T_CONE lower) + rim skirts. UV = top-down. */
   function coneGeometry(raised) {
     const hc = cornerHeights(raised);
     const pos = [], uv = [];
-    const A = [0, CONE_H, 0];
+    const A = [0, raised && raised.some(Boolean) ? CONE_EDIT_H : CONE_H, 0];
     const corners = coneCorners(raised);
     const P = i => [corners[i][0], hc[i], corners[i][1]];
     const push = (p, u, v) => { pos.push(p[0], p[1], p[2]); uv.push(u, v); };
@@ -11468,7 +11469,7 @@ const Build = (() => {
   function coneDef(mat, shape) {
     const k = ensureConeGeo(shape.raised), parts = [{ geo: k, mat: 'pb_roof_' + mat, m: new THREE.Matrix4(), color: null }];
     // Reinforced Fortnite-style roof: a clean perimeter rim, four sloping ribs and a small apex cap.
-    const hc = cornerHeights(shape.raised), corners = coneCorners(shape.raised), apex = new THREE.Vector3(0, CONE_H, 0), fm = 'pb_frame_' + mat;
+    const hc = cornerHeights(shape.raised), corners = coneCorners(shape.raised), apexH = shape.raised.some(Boolean) ? CONE_EDIT_H : CONE_H, apex = new THREE.Vector3(0, apexH, 0), fm = 'pb_frame_' + mat;
     const raisedCorners = hc.map(v => v > 0.001);
     const flatRamp = (raisedCorners[0] && raisedCorners[1] && !raisedCorners[2] && !raisedCorners[3]) || (raisedCorners[1] && raisedCorners[2] && !raisedCorners[3] && !raisedCorners[0]) || (raisedCorners[2] && raisedCorners[3] && !raisedCorners[0] && !raisedCorners[1]) || (raisedCorners[3] && raisedCorners[0] && !raisedCorners[1] && !raisedCorners[2]);
     for (let i = 0; i < 4; i++) {
@@ -11484,7 +11485,7 @@ const Build = (() => {
         parts.push(part('box', fm, ribMid.x, ribMid.y, ribMid.z, 0.12, len, 0.12, q));
       }
     }
-    if (!flatRamp) parts.push(part('box', fm, 0, CONE_H - 0.04, 0, 0.24, 0.16, 0.24));
+    if (!flatRamp) parts.push(part('box', fm, 0, apexH - 0.04, 0, 0.24, 0.16, 0.24));
     return { parts, colliders: coneColliders(shape.raised) };
   }
   function defaultShape(type, dir) {
