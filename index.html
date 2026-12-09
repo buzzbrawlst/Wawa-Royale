@@ -26236,18 +26236,33 @@ const Menus = (() => {
   // =================================================================================================
   // Chapter 1 · Season 1 reward track. Cosmetic rewards use the same catalog as the Locker;
   // later tiers grant V-Bucks so every tier remains useful without duplicate cosmetic unlocks.
+  // A deliberately curated Season 1 reward order, rather than dumping the Locker catalogue
+  // into the pass in catalogue order. Cosmetic artwork is rendered by the same artFor() used
+  // by Locker cards, so skins/tools/back bling/emotes all use their real in-game thumbnails.
+  const PASS_COSMETICS = [
+    ['skins','ninja'], ['pickaxes','candy'], ['backblings','wings'], ['gliders','mako'],
+    ['hats','crown'], ['emotes','floss'], ['skins','llama'], ['contrails','lightning'],
+    ['pickaxes','reaper'], ['backblings','cape'], ['hats','bucket'], ['gliders','sunset'],
+    ['skins','cuddle'], ['emotes','robot'], ['contrails','rainbow'], ['backblings','llama'],
+    ['pickaxes','squeak'], ['skins','banana'], ['hats','beanie'], ['gliders','dragon'],
+    ['emotes','takethel'], ['contrails','sparkle'], ['skins','skull'], ['backblings','shield'],
+    ['hats','cap'], ['pickaxes','raider'], ['emotes','hype'], ['contrails','fire'],
+    ['skins','raven'], ['backblings','pack'], ['hats','party'], ['gliders','umbrella'],
+    ['emotes','wave'], ['contrails','smoke'], ['skins','knight'], ['emotes','salute'],
+    ['skins','raptor'], ['emotes','dance'], ['skins','camo']
+  ];
   const PASS_REWARDS = (() => {
-    const items = [];
-    for (const list of ['skins', 'hats', 'backblings', 'pickaxes', 'gliders', 'contrails', 'emotes']) {
-      for (const item of (COS()[list] || [])) {
-        if (!['default', 'none'].includes(item.id)) items.push({ key: list + ':' + item.id, name: item.name });
-      }
-    }
+    const byTier = new Map();
+    PASS_COSMETICS.forEach(([list, id], i) => {
+      const tier = Math.round(2 + i * 96 / (PASS_COSMETICS.length - 1));
+      const item = (COS()[list] || []).find(e => e.id === id);
+      if (item) byTier.set(tier, { key: list + ':' + id, name: item.name });
+    });
     return Array.from({ length: 100 }, (_, i) => {
-      const tier = i + 1, track = tier % 2 ? 'free' : 'premium', item = items[i];
-      return item
-        ? { tier, track, key: item.key, name: item.name }
-        : { tier, track, key: 'vbucks:25', name: '25 V-Bucks' };
+      const tier = i + 1, track = tier % 2 ? 'free' : 'premium', item = byTier.get(tier);
+      if (item) return { tier, track, ...item };
+      const amount = tier % 10 === 0 ? 100 : tier % 5 === 0 ? 50 : 25;
+      return { tier, track, key: 'vbucks:' + amount, name: amount + ' V-Bucks' };
     });
   })();
   let bpPage = null;
@@ -26258,7 +26273,10 @@ const Menus = (() => {
   function refreshBattlePass() {
     if (!bpPage) return;
     bpPage.innerHTML = '';
-    const pass = Save.data.pass || { xp: 0, level: 1, premium: false, claimed: [] }, level = Math.min(100, Math.floor((pass.xp || 0) / 1000) + 1);
+    const pass = Save.data.pass || { xp: 0, level: 1, premium: false, claimed: [] };
+    // New reward set: allow players with an older local save to claim the replacement rewards.
+    if (pass.rewardSet !== 2) { pass.rewardSet = 2; pass.claimed = []; Save.data.pass = pass; Save.save(); }
+    const level = Math.min(100, Math.floor((pass.xp || 0) / 1000) + 1);
     const tierXp = level >= 100 ? 1000 : Math.min(1000, (pass.xp || 0) % 1000), pct = level >= 100 ? 100 : tierXp / 10;
     const panel = h('div', { class: 'og-panel dark og-bp-panel' });
     const head = h('div', { class: 'og-row og-bp-head' }, h('div', {}, h('div', { class: 'og-h2 og-t', text: 'Chapter 1 · Season 1' }), h('div', { class: 'og-ts', text: 'Wawa Royale Original Season' })), h('div', { class: 'og-bp-level', html: `<b>${level}</b><span>SEASON LEVEL</span>` }));
@@ -26287,6 +26305,8 @@ const Menus = (() => {
       else {
         const [list, id] = r.key.split(':');
         const slot = SLOTS.find(s => s.list === list);
+        const entry = (COS()[list] || []).find(e => e.id === id);
+        if (entry) art.style.background = UIK.RAR_BG[entry.rarity || 0];
         if (slot) art.appendChild(artFor(slot, id, true));
       }
       const card = h('div', { class: 'og-bp-reward ' + r.track + (unlocked ? ' unlocked' : '') },
