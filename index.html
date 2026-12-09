@@ -26924,6 +26924,7 @@ Game.boot().catch(e => {
         socket.on('playerProfile',d=>{if(d?.id===remoteId&&remote)remote.name=String(d.name||'Teammate').slice(0,18);});
         socket.on('matchStarted',d=>{if(d?.mode==='duos')begin('duos',true).catch(e=>setStatus(e.message));});
         socket.on('playerState',receiveState);
+        socket.on('weaponState',d=>{if(d?.from===remoteId&&remote)remote.onlineWeaponState=d.payload||null;});
         socket.on('buildPlaced',receiveBuild);
         socket.on('buildDamaged',receiveBuildDamage);
         socket.on('buildDestroyed',receiveBuildDestroyed);
@@ -27066,6 +27067,8 @@ Game.boot().catch(e => {
     const onlineStyle=document.createElement('style');onlineStyle.textContent=`@media(max-width:900px){#online-party-mount{left:10px!important;right:10px!important;top:auto!important;bottom:82px!important;width:auto!important;max-height:42%!important}#online-party-mount>section{padding:9px!important}#online-party-mount button,#online-party-mount input,#online-party-mount select{font-size:12px!important}}@media(min-width:901px){#online-party-mount{max-height:calc(100% - 380px)!important}}@media(orientation:portrait) and (max-width:900px){#online-party-mount{position:relative!important;left:auto!important;right:auto!important;top:auto!important;bottom:auto!important;width:calc(100% - 20px)!important;max-height:none!important;margin:10px!important}#online-party-mount>section{max-height:none!important}}`;
     document.head.appendChild(onlineStyle);
     window.OG.Events.on('loadoutChanged',()=>{if(roomCode&&socket?.connected)socket.emit('setCosmetics',window.OG.Save.loadout);});
+    window.OG.Events.on('weaponFired',ev=>{if(roomCode&&socket?.connected&&ev?.actor===window.OG.Actors.player)socket.emit('weaponState',{id:ev.weapon||ev.item?.id,slot:'primary',reloading:false});});
+    window.OG.Events.on('weaponReload',ev=>{if(roomCode&&socket?.connected&&ev?.actor===window.OG.Actors.player)socket.emit('weaponState',{id:ev.item?.id||ev.item?.weapon||'unknown',slot:'primary',reloading:true});});
     window.OG.Loop.addSystem('onlineTeamMarker',()=>updateTeamBadge(),96);
     window.OG.Events.on('buildPlaced',({piece,actor})=>{
       if(!roomCode||!socket||!socket.connected||actor!==window.OG.Actors.player||!piece?.build)return;
