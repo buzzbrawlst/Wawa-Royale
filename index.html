@@ -26268,6 +26268,15 @@ const Menus = (() => {
       if ((Save.data.vbucks || 0) < 950) { UI.toast('Not enough V-Bucks'); return; }
       UI.confirm('Unlock Premium Pass?', 'Spend 950 V-Bucks to unlock the premium reward track.', () => { Save.data.vbucks -= 950; Save.data.pass.premium = true; Save.save(); M.refresh(); UI.toast('Premium Pass unlocked!'); });
     }, 'og-btn ' + (pass.premium ? 'gray' : 'yellow') + ' small');
+    const skipBtn = btn(level >= 100 ? 'SEASON COMPLETE' : 'BUY NEXT TIER · 150 V-BUCKS', () => {
+      if (level >= 100) { UI.toast('You have reached Tier 100!'); return; }
+      if ((Save.data.vbucks || 0) < 150) { UI.toast('Not enough V-Bucks'); return; }
+      UI.confirm('Purchase next tier?', 'Spend 150 V-Bucks to unlock the next Battle Pass tier.', () => {
+        Save.data.vbucks -= 150;
+        Save.data.pass.xp = Math.min(99000, (Save.data.pass.xp || 0) + 1000);
+        Save.save(); M.refresh(); UI.toast('Battle Pass tier unlocked!');
+      });
+    }, 'og-btn yellow small');
     const rewards = h('div', { class: 'og-bp-rewards' });
     for (const r of PASS_REWARDS) {
       const isVbucks = r.key.startsWith('vbucks:'), owned = !isVbucks && (Save.data.owned || []).includes(r.key);
@@ -26298,7 +26307,7 @@ const Menus = (() => {
       const label = q.display ? q.display(val) : `${val.toLocaleString()} / ${q.target.toLocaleString()}`;
       quests.appendChild(h('div', { class: 'og-bp-quest' }, h('div', { class: 'og-row', style: 'justify-content:space-between' }, h('b', { text: q.title }), h('span', { class: 'og-ts', text: done ? 'COMPLETE' : label })), h('div', { class: 'og-bigbar' }, h('div', { style: { width: (val / q.target * 100) + '%' } })), h('small', { text: done ? `+${q.xp.toLocaleString()} XP EARNED` : `REWARD · ${q.xp.toLocaleString()} XP` })));
     }
-    panel.append(head, progress, h('div', { class: 'og-bp-actions' }, passBtn), h('div', { class: 'og-h3 og-t', text: 'Rewards Track' }), rewards, quests);
+    panel.append(head, progress, h('div', { class: 'og-bp-actions', style: 'gap:8px;flex-wrap:wrap' }, skipBtn, passBtn), h('div', { class: 'og-h3 og-t', text: 'Rewards Track' }), rewards, quests);
     bpPage.appendChild(panel);
   }
 
