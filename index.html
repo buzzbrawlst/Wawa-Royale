@@ -284,7 +284,7 @@ const Settings = (() => {
     sens: 1.0, adsSens: 0.75, scopeSens: 0.6, invertY: false, fov: 80,
     volMaster: 0.8, volSfx: 0.9, volMusic: 0.45,
     gfx: 'high', showFps: false, fullscreenOnPlay: false,
-    islandTimer: 60, botCount: 99, mode: 'solo', map: 'wawa',
+    islandTimer: 60, botCount: 30, mode: 'solo', map: 'wawa',
     binds: DEFAULT_BINDS,
   };
   let data = null;
@@ -21159,10 +21159,10 @@ const AI = (() => {
   // ---------------------------------------------------------------------------------------------------
   const T = {
     LOD_NEAR: 150, LOD_MID: 400,
-    THINK: [0.1, 0.25, 1.0],            // decision interval per LOD level
-    THINK_FIGHT: [0.1, 0.16, 0.3],      // decision interval while fighting
+    THINK: [0.18, 0.4, 1.3],           // slower, less reactive decisions
+    THINK_FIGHT: [0.22, 0.32, 0.48],     // less relentless combat decisions
     STEER_EVERY: [1, 2, 4],             // ticks between steering updates per LOD level
-    SIGHT_MIN: 150, SIGHT_MAX: 250,     // max vision range (scaled by accuracy)
+    SIGHT_MIN: 105, SIGHT_MAX: 180,     // softer NPC awareness range
     FOV_HALF: 55 * DEG,                 // 110° vision cone
     FOV_WIDE: 85 * DEG, WIDE_R: 45,     // wider peripheral vision for close targets
     PERIPH_R: 11,                       // 360° awareness radius
@@ -21170,7 +21170,7 @@ const AI = (() => {
     HEAR_R: 120, HEAR_SUPPRESSED_R: 45, // gunshot hearing radius
     THREAT_FORGET: 14,                  // forget threats not seen / heard / felt for this long
     STATIONARY_T: 2.1, STATIONARY_D: 1.3,
-    PLAYER_AIM_NERF: 1.15,              // slightly worse aim vs the human player (fun factor)
+    PLAYER_AIM_NERF: 1.75,              // deliberately less accurate against the human player
     REVIVE_TIME: 10,
     REVIVE_REACH: 1.6,
     LOOT_REACH: 1.75, CHEST_REACH: 1.9,
@@ -21251,11 +21251,11 @@ const AI = (() => {
   //  courage, sprintiness  (+ archetype id for debugging / flavor).
   // ---------------------------------------------------------------------------------------------------
   const ARCH = [
-    { id: 'sweat',  w: 0.08, agg: [0.75, 1],    build: [0.75, 1],    acc: [0.68, 0.95], react: [0.16, 0.3],  greed: [0.3, 0.6],  courage: [0.7, 1],    sprint: [0.8, 1],   drop: { hot: 0.6, medium: 0.3, far: 0.1 } },
-    { id: 'rusher', w: 0.20, agg: [0.7, 1],     build: [0.3, 0.75],  acc: [0.4, 0.72],  react: [0.22, 0.45], greed: [0.15, 0.5], courage: [0.6, 0.95], sprint: [0.7, 1],   drop: { hot: 0.7, medium: 0.25, far: 0.05 } },
-    { id: 'looter', w: 0.25, agg: [0.3, 0.6],   build: [0.2, 0.6],   acc: [0.35, 0.7],  react: [0.3, 0.55],  greed: [0.7, 1],    courage: [0.35, 0.7], sprint: [0.4, 0.9], drop: { hot: 0.1, medium: 0.6, far: 0.3 } },
-    { id: 'camper', w: 0.17, agg: [0.08, 0.35], build: [0.15, 0.55], acc: [0.45, 0.8],  react: [0.3, 0.6],   greed: [0.5, 0.9],  courage: [0.2, 0.5],  sprint: [0.2, 0.6], drop: { hot: 0.05, medium: 0.35, far: 0.6 } },
-    { id: 'casual', w: 0.30, agg: [0.35, 0.7],  build: [0.1, 0.5],   acc: [0.3, 0.65],  react: [0.3, 0.65],  greed: [0.4, 0.8],  courage: [0.4, 0.8],  sprint: [0.4, 0.9], drop: { hot: 0.3, medium: 0.5, far: 0.2 } },
+    { id: 'sweat',  w: 0.02, agg: [0.35, 0.55], build: [0.25, 0.45], acc: [0.28, 0.45], react: [0.65, 0.9], greed: [0.3, 0.6], courage: [0.45, 0.7], sprint: [0.45, 0.7], drop: { hot: 0.2, medium: 0.5, far: 0.3 } },
+    { id: 'rusher', w: 0.12, agg: [0.3, 0.52], build: [0.12, 0.35], acc: [0.22, 0.42], react: [0.7, 1.0], greed: [0.2, 0.55], courage: [0.4, 0.7], sprint: [0.4, 0.7], drop: { hot: 0.25, medium: 0.5, far: 0.25 } },
+    { id: 'looter', w: 0.34, agg: [0.12, 0.35], build: [0.08, 0.3], acc: [0.18, 0.38], react: [0.75, 1.1], greed: [0.7, 1], courage: [0.25, 0.55], sprint: [0.3, 0.65], drop: { hot: 0.05, medium: 0.55, far: 0.4 } },
+    { id: 'camper', w: 0.18, agg: [0.05, 0.25], build: [0.05, 0.25], acc: [0.22, 0.42], react: [0.8, 1.15], greed: [0.5, 0.9], courage: [0.15, 0.4], sprint: [0.15, 0.45], drop: { hot: 0.02, medium: 0.28, far: 0.7 } },
+    { id: 'casual', w: 0.34, agg: [0.12, 0.38], build: [0.05, 0.28], acc: [0.18, 0.4], react: [0.75, 1.15], greed: [0.4, 0.8], courage: [0.3, 0.65], sprint: [0.25, 0.65], drop: { hot: 0.12, medium: 0.55, far: 0.33 } },
   ];
   /** Create a random personality. rng: optional U.rng() instance for deterministic matches. */
   function makePersonality(rng) {
@@ -22479,7 +22479,7 @@ const AI = (() => {
     const item = Inventory.held(a), cls = item ? classOf(item.def) : null;
     // aim (every tick, smooth humanlike turn rate)
     const d = computeAim(b, tgt, th, item, dt);
-    turnToward(a, _aimPt, U.lerp(7, 17, b.p.accuracy), dt);
+    turnToward(a, _aimPt, U.lerp(3.5, 8.5, b.p.accuracy), dt);
     // refresh the bullet-line check a few times per second for near bots (cheap: 1–2 rays)
     if (th.visible && t - b.canHitT > (b.lod === 0 ? 0.12 : 0.25)) { b.canHit = shootablePart(a, tgt); b.canHitT = t; }
     // trigger
@@ -25462,6 +25462,71 @@ const UI = (() => {
   .og-slider input[type=range]{width:100%;accent-color:#ffe34d}
   .og-news{position:absolute;right:48px;top:100px;width:330px;padding:14px 16px;font:600 13px 'Segoe UI',Arial,sans-serif;line-height:1.45}
   .og-news h3{font-family:'Arial Black',sans-serif;font-style:italic;text-transform:uppercase;margin:0 0 6px;font-size:18px}
+  /* Fortnite-style lobby layout: one clear content grid, with a dedicated full-screen mode picker. */
+  #og-lobby .og-lobby-home{position:absolute;inset:0;padding:clamp(22px,4vh,48px) clamp(20px,4vw,64px) 86px;display:grid;grid-template-columns:minmax(280px,1.1fr) minmax(260px,.9fr);gap:clamp(18px,3vw,42px);align-items:end}
+  #og-lobby .og-feature{align-self:end;max-width:680px;padding:clamp(20px,3vw,34px);background:linear-gradient(135deg,rgba(8,23,38,.9),rgba(10,35,53,.72));border:1px solid rgba(180,225,245,.3);box-shadow:0 18px 50px rgba(0,0,0,.35);backdrop-filter:blur(10px)}
+  #og-lobby .og-feature-kicker{font:900 12px 'Segoe UI',Arial,sans-serif;letter-spacing:2px;color:#ffe34d}
+  #og-lobby .og-feature h1{font-size:clamp(32px,5vw,64px);line-height:.95;margin:10px 0 12px;font-style:italic;text-transform:uppercase;text-shadow:0 4px 0 rgba(0,0,0,.35)}
+  #og-lobby .og-feature p{font:600 15px/1.5 'Segoe UI',Arial,sans-serif;color:rgba(255,255,255,.82);max-width:520px;margin:0 0 18px}
+  #og-lobby .og-selected-mode{display:flex;align-items:center;gap:14px;padding:12px 14px;background:rgba(0,0,0,.3);border:1px solid rgba(255,255,255,.2);margin:14px 0}
+  #og-lobby .og-selected-art{width:58px;height:58px;flex:0 0 58px;display:grid;place-items:center;background:linear-gradient(145deg,#2e91c7,#17416d);border:1px solid rgba(255,255,255,.25)}
+  #og-lobby .og-selected-art svg{width:44px;height:44px}
+  #og-lobby .og-selected-name{font-size:20px;font-style:italic;text-transform:uppercase}
+  #og-lobby .og-selected-desc{font:600 12px/1.4 'Segoe UI',Arial,sans-serif;color:rgba(255,255,255,.7);margin-top:3px}
+  #og-lobby .og-lobby-side{display:flex;flex-direction:column;gap:14px;align-self:end}
+  #og-lobby .og-daily{padding:17px 19px;background:linear-gradient(145deg,rgba(22,52,70,.94),rgba(7,22,35,.94));border:1px solid rgba(180,225,245,.3)}
+  #og-lobby .og-daily-label{font:900 11px 'Segoe UI',Arial,sans-serif;letter-spacing:2px;color:#ffe34d}
+  #og-lobby .og-daily-title{font-size:21px;text-transform:uppercase;font-style:italic;margin:6px 0}
+  #og-lobby .og-daily-copy{font:600 13px/1.45 'Segoe UI',Arial,sans-serif;color:rgba(255,255,255,.76)}
+  #og-lobby .og-mode-open{font-size:18px!important;padding:13px 22px!important}
+  #og-lobby .og-lobby-play{position:absolute;right:clamp(20px,4vw,64px);bottom:24px;font-size:clamp(25px,3vw,40px)!important;padding:14px 48px!important;min-width:220px}
+  #og-lobby .og-mode-picker{position:absolute;inset:0;z-index:85;display:none;place-items:center;padding:clamp(12px,3vh,32px);background:radial-gradient(ellipse at 50% 35%,rgba(26,69,100,.97),rgba(4,13,26,.985) 75%);overflow:auto}
+  #og-lobby .og-mode-picker.open{display:grid}
+  #og-lobby .og-mode-picker-inner{width:min(1120px,100%);max-height:100%;display:flex;flex-direction:column;gap:16px}
+  #og-lobby .og-mode-picker-head{display:flex;align-items:center;justify-content:space-between;gap:16px}
+  #og-lobby .og-mode-picker-head h2{font-size:clamp(27px,4vw,42px);font-style:italic;text-transform:uppercase;margin:0}
+  #og-lobby .og-mode-picker-head p{font:600 13px 'Segoe UI',Arial,sans-serif;color:rgba(255,255,255,.72);margin:5px 0 0}
+  #og-lobby .og-mode-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;overflow:auto;padding:3px}
+  #og-lobby .og-mode-card{min-height:170px;position:relative;text-align:left;padding:16px;background:linear-gradient(145deg,rgba(37,82,112,.96),rgba(10,27,44,.98));border:2px solid rgba(255,255,255,.16);color:#fff;cursor:pointer;display:flex;flex-direction:column;gap:9px;transition:transform .14s,border-color .14s,filter .14s}
+  #og-lobby .og-mode-card:hover{transform:translateY(-3px);filter:brightness(1.15);border-color:rgba(255,255,255,.55)}
+  #og-lobby .og-mode-card.selected{border-color:#ffe34d;box-shadow:inset 0 0 0 1px #ffe34d,0 0 22px rgba(255,213,55,.18);background:linear-gradient(145deg,rgba(75,91,84,.98),rgba(28,42,42,.98))}
+  #og-lobby .og-mode-card-art{height:76px;display:flex;align-items:center;justify-content:center;background:linear-gradient(120deg,rgba(4,13,25,.4),rgba(52,116,154,.28));border:1px solid rgba(255,255,255,.12)}
+  #og-lobby .og-mode-card-art svg{width:88px;height:68px;filter:drop-shadow(0 4px 5px rgba(0,0,0,.4))}
+  #og-lobby .og-mode-card-title{font-size:19px;font-style:italic;text-transform:uppercase}
+  #og-lobby .og-mode-card-desc{font:600 12px/1.4 'Segoe UI',Arial,sans-serif;color:rgba(255,255,255,.72)}
+  #og-lobby .og-mode-picker-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;padding-top:4px}
+  #og-lobby .og-mode-picker-foot span{font:700 12px 'Segoe UI',Arial,sans-serif;color:rgba(255,255,255,.7)}
+  #og-lobby .og-hint{max-width:calc(100vw - 30px);white-space:normal;text-align:center}
+  @media(max-width:850px){
+    #og-lobby .topbar{height:auto;min-height:64px;flex-wrap:wrap;padding:8px 12px}
+    #og-lobby .logo{font-size:19px;margin-right:8px}
+    #og-lobby .tabs{order:3;flex-basis:100%;overflow-x:auto;gap:0}
+    #og-lobby .tab{font-size:13px;padding:9px 10px}
+    #og-lobby .wallet{margin-left:auto;font-size:13px;gap:6px}
+    #og-lobby .xpbar{width:56px}
+    #og-lobby .page{top:94px}
+    #og-lobby .og-lobby-home{padding:14px 14px 80px;grid-template-columns:1fr;gap:12px;align-content:center}
+    #og-lobby .og-feature{padding:17px;max-width:none}
+    #og-lobby .og-feature h1{font-size:34px}
+    #og-lobby .og-lobby-side{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+    #og-lobby .og-daily{padding:10px}
+    #og-lobby .og-news{position:static;width:auto;padding:10px;font-size:11px}
+    #og-lobby .og-lobby-play{right:14px;bottom:12px;padding:10px 28px!important;font-size:25px!important}
+    #og-lobby .og-mode-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+    #og-lobby .og-mode-card{min-height:145px;padding:10px}
+  }
+  @media(max-width:520px){
+    #og-lobby .og-lobby-home{padding-bottom:76px}
+    #og-lobby .og-lobby-side{grid-template-columns:1fr}
+    #og-lobby .og-mode-picker{padding:10px}
+    #og-lobby .og-mode-grid{grid-template-columns:1fr 1fr;gap:7px}
+    #og-lobby .og-mode-card{min-height:130px}
+    #og-lobby .og-mode-card-art{height:55px}
+    #og-lobby .og-mode-card-art svg{height:48px}
+    #og-lobby .og-mode-card-title{font-size:15px}
+    #og-lobby .og-mode-card-desc{font-size:10px}
+    #og-lobby .og-mode-picker-foot{align-items:stretch;flex-direction:column}
+  }
   .og-hint{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);font:700 13px 'Segoe UI',Arial,sans-serif;opacity:.8;text-shadow:0 1px 2px #000;white-space:nowrap}
   /* Wawa Royale — Chapter 1: Season 1 Battle Pass */
   .og-battlepass{overflow:auto;padding:16px 24px 26px}
@@ -26173,34 +26238,99 @@ const Menus = (() => {
   // =================================================================================================
   //  PLAY tab
   // =================================================================================================
-  let modeEls = {}, botsIn = null, botsVal = null, islIn = null, islVal = null;
+  let modeEls = {}, modeCards = {}, modeOverlay = null, selectedModeName = null, selectedModeDesc = null, selectedModeArt = null;
+  let botsIn = null, botsVal = null, islIn = null, islVal = null;
+  function modeArt(id) {
+    const common = 'fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"';
+    const art = {
+      solo: '<circle cx="44" cy="18" r="9" fill="#ffe34d"/><path '+common+' d="M44 30v25M44 38L27 50M44 38l17 12M44 55L31 72M44 55l13 17"/><circle cx="44" cy="43" r="35" stroke="#72d8ff" stroke-width="2" opacity=".75"/><path d="M44 2v9M44 75v9M3 43h9M76 43h9" stroke="#ffe34d" stroke-width="3"/>',
+      duos: '<circle cx="31" cy="23" r="8" fill="#ffe34d"/><circle cx="58" cy="23" r="8" fill="#72d8ff"/><path '+common+' d="M31 34v22M31 40L17 51M31 40l12 9M31 56L20 72M31 56l10 16M58 34v22M58 40L46 51M58 40l13 11M58 56L48 72M58 56l12 16"/>',
+      squads: '<circle cx="24" cy="22" r="7" fill="#ffe34d"/><circle cx="47" cy="17" r="8" fill="#72d8ff"/><circle cx="67" cy="25" r="7" fill="#ff9d5c"/><path '+common+' d="M24 32v20M24 39L12 49M24 52L15 68M47 28v25M47 37L33 49M47 37l14 12M47 53L36 70M47 53l12 17M67 35v18M67 41L57 50M67 53l8 15"/>',
+      boxfights: '<path d="M44 8L76 25v35L44 78 12 60V25z" fill="rgba(255,227,77,.18)" stroke="#ffe34d" stroke-width="3"/><path '+common+' d="M12 25l32 18 32-18M44 43v35M28 16l32 18M60 16L28 34"/><path d="M36 45l8-5 8 5v10l-8 5-8-5z" fill="#72d8ff"/>',
+      zonewars: '<circle cx="44" cy="43" r="33" stroke="#72d8ff" stroke-width="5" stroke-dasharray="8 5" fill="rgba(114,216,255,.12)"/><circle cx="44" cy="43" r="17" stroke="#ffe34d" stroke-width="3" fill="none"/><path d="M44 5v17M44 64v17M6 43h17M65 43h17" stroke="#fff" stroke-width="3"/><path d="M53 30l-15 13 9 2-6 12 17-17-9-1z" fill="#ffe34d"/>',
+      playground: '<path d="M15 62h58M22 62V30h50v32M18 30l29-18 29 18" stroke="#ffe34d" stroke-width="4" fill="rgba(255,227,77,.1)" stroke-linejoin="round"/><path d="M34 62V43h25v19M10 70h68" stroke="#72d8ff" stroke-width="3"/><path d="M34 43l12-9 13 9" stroke="#fff" stroke-width="3" fill="none"/>'
+    };
+    return '<svg viewBox="0 0 88 88" aria-hidden="true">'+(art[id]||art.solo)+'</svg>';
+  }
+  function chooseMode(id) {
+    const mode = MODES.find(m => m.id === id) || MODES[0];
+    Settings.set('mode', mode.id);
+    for (const k in modeCards) modeCards[k].classList.toggle('selected', k === mode.id);
+    selectedModeName.textContent = mode.name;
+    selectedModeDesc.textContent = mode.desc;
+    selectedModeArt.innerHTML = modeArt(mode.id);
+  }
   function buildPlay() {
     const pg = h('div', { class: 'page og-i' });
-    const panel = h('div', { class: 'og-modes og-panel' }, h('div', { class: 'og-h3 og-t', text: 'Select Mode' }));
+    const home = h('div', { class: 'og-lobby-home' });
+    const feature = h('section', { class: 'og-feature' },
+      h('div', { class: 'og-feature-kicker', text: 'WAWA ROYALE // CHAPTER 1 SEASON 1' }),
+      h('h1', { html: 'YOUR NEXT<br>DROP STARTS HERE' }),
+      h('p', { text: 'Jump into the OG island, squad up with your crew, or warm up your builds. Pick your playlist and get ready to drop.' }),
+      h('div', { class: 'og-selected-mode' },
+        h('div', { class: 'og-selected-art', html: modeArt('solo') }),
+        h('div', {}, h('div', { class: 'og-selected-name', text: 'Solo' }), h('div', { class: 'og-selected-desc', text: 'Full-island Battle Royale. One life.' }))
+      )
+    );
+    selectedModeArt = feature.querySelector('.og-selected-art');
+    selectedModeName = feature.querySelector('.og-selected-name');
+    selectedModeDesc = feature.querySelector('.og-selected-desc');
+    const modeButton = btn('Change Game Mode', () => { modeOverlay.classList.add('open'); sfx('ui_click'); }, 'og-btn og-mode-open');
+    feature.appendChild(modeButton);
+    const side = h('div', { class: 'og-lobby-side' },
+      h('div', { class: 'og-daily' },
+        h('div', { class: 'og-daily-label', text: 'THE DAILY DROP' }),
+        h('div', { class: 'og-daily-title', text: 'A fresh island awaits' }),
+        h('div', { class: 'og-daily-copy', text: 'Explore the OG map, find hidden loot, and build your own route to a Victory Royale.' })
+      ),
+      h('div', { class: 'og-news og-panel dark' },
+        h('h3', { text: 'Chapter 1 — OG' }),
+        h('div', { html: 'Drop into Tilted Towers, Pleasant Park, Retail Row and Loot Lake. Loot up, build smart and outlast the storm.' })
+      ),
+      h('div', { id: 'online-party-mount', class: 'og-panel' })
+    );
+    home.append(feature, side);
+    const play = btn('Play', () => { modeOverlay.classList.remove('open'); startPlay(); }, 'og-btn yellow og-lobby-play');
+    modeOverlay = h('div', { class: 'og-mode-picker' });
+    const inner = h('div', { class: 'og-mode-picker-inner' });
+    const head = h('div', { class: 'og-mode-picker-head' },
+      h('div', {}, h('h2', { text: 'Choose a Game Mode' }), h('p', { text: 'Select a playlist to see its details, then confirm your choice.' })),
+      btn('Close', () => modeOverlay.classList.remove('open'), 'og-btn gray small')
+    );
+    const grid = h('div', { class: 'og-mode-grid' });
     for (const m of MODES) {
-      const el = h('div', { class: 'og-mode', on: { click: () => { sfx('ui_click'); Settings.set('mode', m.id); refreshPlay(); }, mouseenter: () => sfx('ui_hover', 0.3) } },
-        h('div', {}, m.name, h('small', { text: m.desc })));
-      modeEls[m.id] = el; panel.appendChild(el);
+      const card = h('button', { class: 'og-mode-card', attrs: { type: 'button' }, on: { click: () => { chooseMode(m.id); sfx('ui_click'); }, mouseenter: () => sfx('ui_hover', 0.3) } },
+        h('div', { class: 'og-mode-card-art', html: modeArt(m.id) }),
+        h('div', { class: 'og-mode-card-title', text: m.name }),
+        h('div', { class: 'og-mode-card-desc', text: m.desc })
+      );
+      modeCards[m.id] = card; grid.appendChild(card);
     }
-    // Maps are randomised on match start; Free Build always uses its isolated baseplate.
-    botsIn = h('input', { attrs: { type: 'range', min: 0, max: 99, step: 1 } }); botsVal = h('b', { text: '99' });
+    const foot = h('div', { class: 'og-mode-picker-foot' },
+      h('span', { text: 'Your selection is saved automatically.' }),
+      btn('Confirm Mode', () => modeOverlay.classList.remove('open'), 'og-btn yellow')
+    );
+    inner.append(head, grid, foot); modeOverlay.appendChild(inner);
+    modeOverlay.addEventListener('click', e => { if (e.target === modeOverlay) modeOverlay.classList.remove('open'); });
+    modeOverlay.addEventListener('keydown', e => { if (e.key === 'Escape') modeOverlay.classList.remove('open'); });
+    // NPC count and warm-up timer remain configurable, but live in a separate compact settings strip.
+    const controls = h('div', { class: 'og-lobby-controls' });
+    botsIn = h('input', { attrs: { type: 'range', min: 0, max: 99, step: 1 } }); botsVal = h('b', { text: '30' });
     botsIn.addEventListener('input', () => { botsVal.textContent = botsIn.value; Settings.set('botCount', +botsIn.value); });
     islIn = h('input', { attrs: { type: 'range', min: 10, max: 180, step: 5 } }); islVal = h('b', { text: '60s' });
     islIn.addEventListener('input', () => { islVal.textContent = islIn.value + 's'; Settings.set('islandTimer', +islIn.value); });
-    panel.append(h('div', { class: 'og-slider' }, h('div', { class: 'og-row', style: 'justify-content:space-between' }, h('span', { text: 'NPC players' }), botsVal), botsIn),
-      h('div', { class: 'og-slider' }, h('div', { class: 'og-row', style: 'justify-content:space-between' }, h('span', { text: 'Starter island timer' }), islVal), islIn));
-    const news = h('div', { class: 'og-news og-panel dark' },
-      h('h3', { text: 'Chapter 1 — OG' }),
-      h('div', { html: 'Drop from the Battle Bus onto the classic island: Tilted Towers, Pleasant Park, Retail Row, Loot Lake and more.<br><br>Loot chests, build to survive, outlast 99 NPC players and the storm to earn your <b style="color:#ffe34d">Victory Royale</b>.' }));
-    const play = btn('Play', () => startPlay(), 'og-btn yellow og-playbtn');
-    const onlineMount = h('div', { id: 'online-party-mount', class: 'og-panel' });
-    pg.append(panel, news, onlineMount, play);
+    controls.append(
+      h('label', { class: 'og-slider', html: '<span>NPC players</span>' }, botsIn, botsVal),
+      h('label', { class: 'og-slider', html: '<span>Starter island</span>' }, islIn, islVal)
+    );
+    feature.appendChild(controls);
+    pg.append(home, play, modeOverlay);
     return pg;
   }
   function refreshPlay() {
     if (!botsIn) return;
     const mode = Settings.get('mode') || 'solo';
-    for (const k in modeEls) modeEls[k].classList.toggle('sel', k === mode);
+    chooseMode(mode);
     botsIn.value = +Settings.get('botCount'); botsVal.textContent = botsIn.value;
     islIn.value = +Settings.get('islandTimer') || 60; islVal.textContent = islIn.value + 's';
   }
