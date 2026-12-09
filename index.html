@@ -24775,19 +24775,84 @@ const Game = (() => {
     });
     panel.append(label, select); document.body.appendChild(panel);
   }
+  // Dedicated FFA arenas. These are temporary props, so Props.resetAll() removes them
+  // cleanly between rounds and when returning to the lobby.
+  function arenaBlock(x, y, z, w, h, d, color = 0x9db8cc, hp = 900, invulnerable = true) {
+    const matrix = new THREE.Matrix4().makeScale(w, h, d);
+    return Props.create({
+      kind: 'arena_structure', mat: 'metal', hp, invulnerable, temp: true, silent: true,
+      pos: new THREE.Vector3(x, y, z),
+      parts: [{ geo: 'box', mat: 'pb_floor_metal', m: matrix, color }],
+      colliders: [{ type: 'box', c: [0, 0, 0], h: [w / 2, h / 2, d / 2], mat: 'metal', solid: true, bullets: true, sight: true, cam: true, nav: true }]
+    });
+  }
+  function buildBoxFightArena() {
+    const y = 120, spawns = [], cells = [-30, -10, 10, 30];
+    arenaBlock(0, y, 0, 82, 1, 82, 0x71899d, 999999, true);
+    // Outer arena walls keep the fight contained without changing the weapon/build systems.
+    for (const x of [-40.5, 40.5]) arenaBlock(x, y + 5, 0, 1.5, 10, 82, 0x8299aa);
+    for (const z of [-40.5, 40.5]) arenaBlock(0, y + 5, z, 82, 10, 1.5, 0x8299aa);
+    // Four-by-four box grid. Door gaps keep routes open so this remains FFA, not 1v1 lanes.
+    for (const x of [-20, 0, 20]) {
+      for (const z of [-30, -10, 10, 30]) {
+        arenaBlock(x, y + 4, z - 5.1, 1.2, 8, 7.8, 0x9bb0c1);
+        arenaBlock(x, y + 4, z + 5.1, 1.2, 8, 7.8, 0x9bb0c1);
+      }
+    }
+    for (const z of [-20, 0, 20]) {
+      for (const x of [-30, -10, 10, 30]) {
+        arenaBlock(x - 5.1, y + 4, z, 7.8, 8, 1.2, 0x9bb0c1);
+        arenaBlock(x + 5.1, y + 4, z, 7.8, 8, 1.2, 0x9bb0c1);
+      }
+    }
+    for (const x of cells) for (const z of cells) spawns.push({ x, z });
+    return { y, spawns };
+  }
+  function buildZoneWarsArena() {
+    const y = 105, spawns = [];
+    // Broad elevated island with a storm-facing open centre and varied cover.
+    arenaBlock(0, y, 0, 190, 1.2, 190, 0x71899d, 999999, true);
+    for (const x of [-94, 94]) arenaBlock(x, y + 5, 0, 2, 10, 190, 0x8299aa);
+    for (const z of [-94, 94]) arenaBlock(0, y + 5, z, 190, 10, 2, 0x8299aa);
+    // Low cover, raised strongpoints and broken sightlines make rotations matter.
+    const cover = [
+      [-48,-42,18,5,3],[-18,-55,14,4,3],[28,-48,22,5,3],[58,-20,16,4,3],
+      [-62,8,20,5,3],[-30,42,16,4,3],[12,55,22,5,3],[52,42,18,4,3],
+      [0,-12,16,4,3],[34,12,18,5,3],[-38,22,14,4,3]
+    ];
+    for (const [x,z,w,h,d] of cover) arenaBlock(x, y + h/2 + 0.6, z, w, h, d, 0x9bb0c1, 650, false);
+    for (const [x,z] of [[-58,-58],[58,-58],[-58,58],[58,58]]) {
+      arenaBlock(x, y + 4.5, z, 13, 9, 13, 0x879eaf, 800, false);
+      arenaBlock(x, y + 9.5, z, 18, 1, 18, 0x71899d, 800, false);
+    }
+    for (let i = 0; i < 25; i++) {
+      const angle = (i / 25) * Math.PI * 2;
+      spawns.push({ x: Math.cos(angle) * 68, z: Math.sin(angle) * 68 });
+    }
+    return { y, spawns };
+  }
+
   /** Start a compact POI-based playlist without the starter island or Battle Bus. */
   function enterArenaMatch(c) {
     const freeBuild = c.mode === 'playground';
     const preset = freeBuild ? { id: 'freebuild', name: 'Free Build', poi: null, radius: 0 } : (MAP_PRESETS.find(m => m.id === c.map) || MAP_PRESETS[0]);
-    // Put Free Build far beyond the generated island so only its baseplate is visible.
-    const poi = freeBuild ? { x: 0, z: 0, r: 0 } : (World.poiById(preset.poi) || World.nearestPoi(0, 0) || CFG.POIS[0]);
+    const dedicatedArena = c.mode === 'boxfights' ? buildBoxFightArena() : c.mode === 'zonewars' ? buildZoneWarsArena() : null;
+    // Free Build and the two FFA arenas use their own coordinates; standard playlists keep their POI spawns.
+    const poi = freeBuild || dedicatedArena ? { x: 0, z: 0, r: 0 } : (World.poiById(preset.poi) || World.nearestPoi(0, 0) || CFG.POIS[0]);
     const taken = [];
     let radius = preset.radius || Math.max(34, poi.r * 0.58);
-    if (c.mode === 'boxfights') radius = Math.min(radius, 28);
     if (c.mode === 'playground') radius = Math.min(radius, 42);
-    for (const a of Actors.list) {
-      freshLife(a);
-      placeNear(a, poi.x, poi.z, radius, taken);
+    if (dedicatedArena) {
+      const points = dedicatedArena.spawns.slice(); rng.shuffle(points);
+      for (let i = 0; i < Actors.list.length; i++) {
+        const a = Actors.list[i], point = points[i % points.length];
+        freshLife(a);
+        a.pos.set(point.x, dedicatedArena.y + 1.35, point.z);
+        a.prevPos.copy(a.pos); a.renderPos.copy(a.pos); a.vel.set(0, 0, 0);
+        a.onGround = false; a.yaw = rng.range(0, Math.PI * 2); a.bodyYaw = a.yaw;
+      }
+    } else {
+      for (const a of Actors.list) { freshLife(a); placeNear(a, poi.x, poi.z, radius, taken); }
     }
     attachAll();
     if (c.mode === 'playground') {
