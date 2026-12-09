@@ -11702,9 +11702,10 @@ const Build = (() => {
       if (pitch < -0.8) return { type, ix: cx, iy: Lf, iz: cz, dir: (d + rot) & 3, oy };
       return { type, ix: Math.floor((px + fx * RAMP_AHEAD) / G), iy: pitch > 0.6 ? Lf + 1 : Lf, iz: Math.floor((pz + fz * RAMP_AHEAD) / G), dir: (d + rot) & 3, oy };
     }
-    // cone
+    // cone — place on the current floor level when aiming forward/down;
+    // only move to the level above when the player deliberately aims upward.
     if (pitch > 0.95) return { type: 'cone', ix: cx, iy: Lf + 1, iz: cz, dir: 0, oy };
-    return { type: 'cone', ix: Math.floor((px + fx * CONE_AHEAD) / G), iy: pitch < -0.35 ? Lf : Lf + 1, iz: Math.floor((pz + fz * CONE_AHEAD) / G), dir: 0, oy };
+    return { type: 'cone', ix: Math.floor((px + fx * CONE_AHEAD) / G), iy: pitch > 0.35 ? Lf + 1 : Lf, iz: Math.floor((pz + fz * CONE_AHEAD) / G), dir: 0, oy };
   }
 
   // ===================================================================================================
