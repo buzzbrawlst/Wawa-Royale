@@ -12565,6 +12565,11 @@ const Items = (() => {
     stats: RARITIES.map(() => ({ dmg: 105, radius: 4.2, structDmg: 375, fuse: 2.7, throwSpeed: 24, gravity: 22, bounce: 0.38, cooldown: 0.75 })),
     desc: 'Cook it, toss it, boom.', worldScale: 1.8,
   };
+  DEFS.shockwave = {
+    id: 'shockwave', name: 'Shockwave Grenade', kind: 'throwable', class: 'throwable', holdType: 'consumable', rarities: [2], stack: 6,
+    stats: RARITIES.map(() => ({ fuse: 1.05, throwSpeed: 23, gravity: 22, bounce: 0.48, cooldown: 0.7, radius: 10, impulse: 25, lift: 13 })),
+    desc: 'Launches players away without dealing damage.', worldScale: 1.8,
+  };
 
   // ---- consumables (OG values) ----
   //   heal: hp added (cap = max hp it can heal to)   shield: shield added (cap)   overTime: slurp (hp+shield per tick)
@@ -12642,7 +12647,7 @@ const Items = (() => {
 
   // Weapon "tier" used to compare items (higher = better). Rarity adds on top.
   const TIER = { ar: 6, burst: 5.6, pump: 6.8, tac: 6.0, smg: 5.5, ssmg: 5.3, pistol: 3.0, revolver: 3.6, hunting: 5.0, sniper: 6.6, rocket: 6.4, gl: 5.4, minigun: 6.2 };
-  const CONS_TIER = { bandage: 3.5, mini: 4.5, medkit: 5, shield: 6, slurp: 7, chug: 8, grenade: 4.2 };
+  const CONS_TIER = { bandage: 3.5, mini: 4.5, medkit: 5, shield: 6, slurp: 7, chug: 8, grenade: 4.2, shockwave: 5.4 };
   /**
    * Generic value of an item for AI looting decisions (0 = worthless). Weapons: tier + rarity bonus (SCAR at epic+).
    * Consumables / grenades scale mildly with count.
@@ -12705,13 +12710,14 @@ const Items = (() => {
     }
     if (x < 0.52) { const w = randomWeapon(rng, table); return [w, ammoFor(w)]; }
     if (x < 0.74) return [randomConsumable(rng, 'floor')];
-    if (x < 0.80) return [make('grenade', 1, rng.int(2, 3))];
+    if (x < 0.77) return [make('grenade', 1, rng.int(2, 3))];
+    if (x < 0.80) return [make('shockwave', 2, rng.int(2, 3))];
     return [randomAmmo(rng)];
   }
   /** Chest loot (OG): weapon + its ammo + consumable/throwable + extra ammo + one stack of materials. */
   function randomChestItems(rng) {
     const out = []; const w = randomWeapon(rng, 'chest'); out.push(w, ammoFor(w, 1.2));
-    if (rng.chance(0.82)) out.push(rng.chance(0.15) ? make('grenade', 1, rng.int(2, 3)) : randomConsumable(rng, 'chest'));
+    if (rng.chance(0.82)) out.push(rng.chance(0.12) ? make('grenade', 1, rng.int(2, 3)) : rng.chance(0.12) ? make('shockwave', 2, rng.int(2, 3)) : randomConsumable(rng, 'chest'));
     if (rng.chance(0.6)) out.push(randomAmmo(rng, 1.4));
     out.push(make(rng.pick(CFG.MAT_TYPES), 0, 30));
     return out;
@@ -14205,11 +14211,14 @@ const Weapons = (() => {
     _sd.y += 0.32; _sd.normalize();                                  // lob: launched above the crosshair (OG throw arc)
     _tmp2.copy(_org).addScaledVector(_sd, 0.45);
     const vel = _sd.clone().multiplyScalar(st.throwSpeed); vel.x += a.vel.x * 0.5; vel.z += a.vel.z * 0.5; vel.y += Math.max(0, a.vel.y) * 0.3;
-    spawnProjectile(a, 'grenade', _tmp2, vel, { dmg: st.dmg, radius: st.radius, structDmg: st.structDmg, fuse: st.fuse, gravity: st.gravity, bounce: st.bounce, contact: false, weapon: 'Grenade', id: 'grenade' });
+    const shockwave = it.id === 'shockwave';
+    const projectileId = shockwave ? 'shockwave' : 'grenade';
+    spawnProjectile(a, shockwave ? 'shockwave' : 'grenade', _tmp2, vel, { dmg: st.dmg || 0, radius: st.radius || 4.2, structDmg: st.structDmg || 0, fuse: st.fuse, gravity: st.gravity, bounce: st.bounce, contact: false, weapon: shockwave ? 'Shockwave Grenade' : 'Grenade', id: projectileId, impulse: st.impulse, lift: st.lift });
+    if (shockwave) Events.emit('shockwaveThrown', { actor: a, position: _tmp2.clone(), velocity: vel.clone(), fuse: st.fuse });
     it.count--;
     if (it.count <= 0) { const i = a.inv.slots.indexOf(it); if (i >= 0) a.inv.slots[i] = null; a.inv.sel = 0; W._onSelect(a); }
     playAt(a, 'grenade_throw', 0.8, 1, 60);
-    Events.emit('weaponFired', { actor: a, item: it, origin: _org.clone(), dir: _sd.clone(), weapon: 'grenade', suppressed: true });
+    Events.emit('weaponFired', { actor: a, item: it, origin: _org.clone(), dir: _sd.clone(), weapon: projectileId, suppressed: true });
   }
 
   // ===================================================================================================
@@ -14218,6 +14227,11 @@ const Weapons = (() => {
   // ===================================================================================================
   let bulletGeo = null, bulletMat = null;
   function projectileMesh(kind) {
+    if (kind === 'shockwave') {
+      const g = new THREE.SphereGeometry(0.22, 14, 10);
+      const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x36dfff, emissive: 0x087da8, emissiveIntensity: 1.6, metalness: 0.25, roughness: 0.28 }));
+      return m;
+    }
     if (kind === 'bullet') {
       if (!bulletGeo) { bulletGeo = new THREE.CylinderGeometry(0.035, 0.035, 1, 6, 1).rotateX(Math.PI / 2); bulletMat = new THREE.MeshBasicMaterial({ color: 0xfff0b0, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }); }
       const m = new THREE.Mesh(bulletGeo, bulletMat); m.scale.set(1, 1, 3.2); return m;
@@ -14254,15 +14268,15 @@ const Weapons = (() => {
     for (let i = W.projectiles.length - 1; i >= 0; i--) {
       const p = W.projectiles[i];
       p.prev.copy(p.pos); p.age += dt;
-      if (p.kind === 'grenade' || p.kind === 'gl') { if (p.age >= p.fuse) { explodeProjectile(p, p.pos, null); removeProjectile(i); continue; } }
+      if (p.kind === 'grenade' || p.kind === 'shockwave' || p.kind === 'gl') { if (p.age >= p.fuse) { explodeProjectile(p, p.pos, null); removeProjectile(i); continue; } }
       else if (p.age >= p.fuse || p.pos.y < -60) { if (p.kind === 'rocket') explodeProjectile(p, p.pos, null); removeProjectile(i); continue; }
       if (p.rest) continue;
       p.vel.y -= p.gravity * dt;
       const sx = p.vel.x * dt, sy = p.vel.y * dt, sz = p.vel.z * dt, len = Math.sqrt(sx * sx + sy * sy + sz * sz);
       if (len < 1e-6) continue;
       _pdir.set(sx / len, sy / len, sz / len);
-      _pro.ignore = p.age < 0.25 || p.kind !== 'grenade' ? p.owner : null; _pro.ignoreTeam = p.owner ? p.owner.team : undefined;
-      _pro.actors = p.kind !== 'grenade';
+      _pro.ignore = p.age < 0.25 || (p.kind !== 'grenade' && p.kind !== 'shockwave') ? p.owner : null; _pro.ignoreTeam = p.owner ? p.owner.team : undefined;
+      _pro.actors = p.kind !== 'grenade' && p.kind !== 'shockwave';
       const h = Phys.raycast(p.pos, _pdir, len, _pro);
       if (!h) {
         if (p.kind === 'bullet') { _tmp2.copy(p.pos).add(_tmp.set(sx, sy, sz)); whizCheck(p.owner, p.pos, _tmp2); }
@@ -14303,7 +14317,31 @@ const Weapons = (() => {
   }
   function explodeProjectile(p, pos, h) {
     const o = p.o;
+    if (o.id === 'shockwave') { shockwaveBurst(pos, o, p.owner); return; }
     W.explode(pos, o.radius || 4, o.dmg, o.structDmg || o.dmg, p.owner, o.weapon);
+  }
+  function shockwaveBurst(center, opts, source) {
+    const radius = opts.radius || 10, impulse = opts.impulse || 25, lift = opts.lift || 13;
+    const list = Actors.near(center.x, center.z, radius + 1).slice();
+    for (const actor of list) {
+      if (!actor || !actor.alive || actor.state === 'dead' || actor.state === 'lobby' || actor.state === 'bus') continue;
+      const dx = actor.pos.x - center.x, dz = actor.pos.z - center.z;
+      const dy = Math.max(0, actor.pos.y + 0.8 - center.y);
+      const dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+      if (dist > radius) continue;
+      const falloff = 1 - dist / radius, horizontal = Math.hypot(dx, dz);
+      const nx = horizontal > 0.001 ? dx / horizontal : 0;
+      const nz = horizontal > 0.001 ? dz / horizontal : 0;
+      const power = impulse * (0.55 + falloff * 0.45);
+      actor.vel.x += nx * power;
+      actor.vel.z += nz * power;
+      actor.vel.y = Math.max(actor.vel.y, 0) + lift * (0.7 + falloff * 0.3);
+      actor.onGround = false;
+      actor.fallFromY = Math.max(actor.fallFromY || actor.pos.y, actor.pos.y + 1);
+    }
+    if (distToListener(center) < 900) FX.explosion(center, Math.max(3, radius * 0.7));
+    Sound.play('explosion', { pos: center, vol: 0.85 });
+    Events.emit('shockwave', { pos: center.clone(), radius, source });
   }
 
   // ===================================================================================================
@@ -14395,6 +14433,12 @@ const Weapons = (() => {
   W.currentSpread = (a, it) => currentSpread(a, it, statsOf(it), ws(a), false);
   /** Remove every projectile (match reset). */
   W.clearProjectiles = () => { for (let i = W.projectiles.length - 1; i >= 0; i--) removeProjectile(i); };
+  W.spawnRemoteShockwave = (owner, position, velocity, fuse = 1.05) => {
+    if (!owner || !position || !velocity || ![position.x, position.y, position.z, velocity.x, velocity.y, velocity.z].every(Number.isFinite)) return null;
+    const pos = new THREE.Vector3(position.x, position.y, position.z);
+    const vel = new THREE.Vector3(velocity.x, velocity.y, velocity.z);
+    return spawnProjectile(owner, 'shockwave', pos, vel, { id: 'shockwave', weapon: 'Shockwave Grenade', fuse: U.clamp(Number(fuse) || 1.05, 0.2, 2), gravity: 22, bounce: 0.48, radius: 10, impulse: 25, lift: 13, dmg: 0, structDmg: 0 });
+  };
   W.resetMatch = () => { W.clearProjectiles(); for (const a of Actors.list) if (a.inv && a.inv.w) W._stopActor(a); };
   /** Debug/test: fire the held weapon once right now, ignoring the fire-rate timer. */
   W.debugFire = a => { const it = Inventory.held(a); if (!it || it.def.kind !== 'weapon' || it.mag <= 0) return false; fireShot(a, it, statsOf(it), ws(a)); return true; };
@@ -14409,7 +14453,7 @@ const Weapons = (() => {
         // first frames: start the visual at the gun muzzle and converge onto the simulated path
         const k = U.clamp(p.age / 0.12, 0, 1); _tmp.lerpVectors(p.prev, p.pos, alpha); p.mesh.position.lerpVectors(p.visFrom, _tmp, k); if (k >= 1) p.visFrom = null;
       } else p.mesh.position.lerpVectors(p.prev, p.pos, alpha);
-      if (p.kind === 'grenade' || p.kind === 'gl') { if (!p.rest) { p.mesh.rotation.x += dt * 9; p.mesh.rotation.y += dt * 3; } }
+      if (p.kind === 'grenade' || p.kind === 'shockwave' || p.kind === 'gl') { if (!p.rest) { p.mesh.rotation.x += dt * 9; p.mesh.rotation.y += dt * 3; } }
       else orientMesh(p);
     }
     // minigun barrels (find the held model inside the character once, then spin it)
@@ -17533,7 +17577,7 @@ const Chars = (() => {
   function holdOf(item) {
     const d = item && item.def; if (!d) return 'rifle';
     // throwables first: the Items module tags grenades with holdType 'consumable' (one-handed), but they are thrown
-    if (item.id === 'grenade' || d.kind === 'throwable' || d.class === 'throwable' || d.holdType === 'throwable') return 'throwable';
+    if (d.kind === 'throwable' || d.class === 'throwable' || d.holdType === 'throwable') return 'throwable';
     if (d.kind === 'consumable' || d.holdType === 'consumable') return 'consumable';
     if (d.holdType && HOLDS[d.holdType]) return d.holdType;
     if (d.kind === 'ammo' || d.kind === 'mat' || d.kind === 'material') return 'consumable';
@@ -26925,6 +26969,7 @@ Game.boot().catch(e => {
         socket.on('matchStarted',d=>{if(d?.mode==='duos')begin('duos',true).catch(e=>setStatus(e.message));});
         socket.on('playerState',receiveState);
         socket.on('weaponState',d=>{if(d?.from===remoteId&&remote)remote.onlineWeaponState=d.payload||null;});
+        socket.on('combatAction',d=>{if(d?.from===remoteId&&remote&&d.payload?.type==='shockwaveThrow'){const p=d.payload;window.OG.Weapons.spawnRemoteShockwave(remote,p.position,p.velocity,p.fuse);}});
         socket.on('buildPlaced',receiveBuild);
         socket.on('buildDamaged',receiveBuildDamage);
         socket.on('buildDestroyed',receiveBuildDestroyed);
@@ -27069,6 +27114,7 @@ Game.boot().catch(e => {
     window.OG.Events.on('loadoutChanged',()=>{if(roomCode&&socket?.connected)socket.emit('setCosmetics',window.OG.Save.loadout);});
     window.OG.Events.on('weaponFired',ev=>{if(roomCode&&socket?.connected&&ev?.actor===window.OG.Actors.player)socket.emit('weaponState',{id:ev.weapon||ev.item?.id,slot:'primary',reloading:false});});
     window.OG.Events.on('weaponReload',ev=>{if(roomCode&&socket?.connected&&ev?.actor===window.OG.Actors.player)socket.emit('weaponState',{id:ev.item?.id||ev.item?.weapon||'unknown',slot:'primary',reloading:true});});
+    window.OG.Events.on('shockwaveThrown',ev=>{if(roomCode&&socket?.connected&&ev?.actor===window.OG.Actors.player)socket.emit('combatAction',{type:'shockwaveThrow',position:{x:ev.position.x,y:ev.position.y,z:ev.position.z},velocity:{x:ev.velocity.x,y:ev.velocity.y,z:ev.velocity.z},fuse:ev.fuse});});
     window.OG.Loop.addSystem('onlineTeamMarker',()=>updateTeamBadge(),96);
     window.OG.Events.on('buildPlaced',({piece,actor})=>{
       if(!roomCode||!socket||!socket.connected||actor!==window.OG.Actors.player||!piece?.build)return;
