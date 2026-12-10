@@ -26348,7 +26348,7 @@ const Menus = (() => {
     topbar = h('div', { class: 'topbar og-i' });
     const logo = h('div', { class: 'logo og-t', html: 'WAWA <b>ROYALE</b>' });
     const tabs = h('div', { class: 'tabs' });
-    for (const [id, label] of [['play', 'Play'], ['battlepass', 'Battle Pass'], ['locker', 'Locker'], ['shop', 'Item Shop'], ['career', 'Career'], ['settings', 'Settings']]) {
+    for (const [id, label] of [['play', 'Play'], ['battlepass', 'Battle Pass'], ['locker', 'Locker'], ['codes', 'Redeem Code'], ['shop', 'Item Shop'], ['career', 'Career'], ['settings', 'Settings']]) {
       const b = h('button', { class: 'tab', text: label, on: { click: () => { sfx('ui_click'); M.setTab(id); }, mouseenter: () => sfx('ui_hover', 0.3) } }); tabs.appendChild(b); tabBtns[id] = b;
     }
     walletV = h('span', { class: 'og-ts', text: '0' });
@@ -26356,7 +26356,7 @@ const Menus = (() => {
     const wallet = h('div', { class: 'wallet' }, h('div', { class: 'lvl og-ts' }, h('span', { text: 'LVL' }), lvlBadge, h('div', { class: 'xpbar' }, xpFill)), h('div', { class: 'pill', html: UIK.ICON.vbucks }, walletV));
     topbar.append(logo, tabs, wallet);
     host.appendChild(topbar);
-    pages.play = buildPlay(); pages.battlepass = buildBattlePass(); pages.locker = buildLocker(); pages.shop = h('div', { class: 'page og-i' }); pages.career = h('div', { class: 'page og-i' }); pages.settings = h('div', { class: 'page og-i' });
+    pages.play = buildPlay(); pages.battlepass = buildBattlePass(); pages.locker = buildLocker(); pages.codes = h('div', { class: 'page og-i' }); pages.shop = h('div', { class: 'page og-i' }); pages.career = h('div', { class: 'page og-i' }); pages.settings = h('div', { class: 'page og-i' });
     for (const k in pages) host.appendChild(pages[k]);
     host.appendChild(h('div', { class: 'og-hint', html: 'WASD move · Mouse aim · LMB fire · RMB aim · Q/F1–F4 build · G edit · E interact · M map · Esc menu' }));
     Events.on('settingsChanged', ({ key }) => { if (key === 'binds' && rebind === null && M.tab === 'settings') { /* keybind rows refresh themselves */ } });
@@ -26366,7 +26366,7 @@ const Menus = (() => {
     M.tab = id; closeLockerGrid(true); cancelRebind();
     for (const k in pages) pages[k].classList.toggle('on', k === id);
     for (const k in tabBtns) tabBtns[k].classList.toggle('sel', k === id);
-    if (id === 'shop') buildShop(); else if (id === 'career') buildCareer(); else if (id === 'settings') { pages.settings.innerHTML = ''; pages.settings.appendChild(M.buildSettings('game', () => M.setTab('play'))); }
+    if (id === 'shop') buildShop(); else if (id === 'codes') buildCodesPage(); else if (id === 'career') buildCareer(); else if (id === 'settings') { pages.settings.innerHTML = ''; pages.settings.appendChild(M.buildSettings('game', () => M.setTab('play'))); }
     else if (id === 'locker') refreshLocker(); else if (id === 'battlepass') refreshBattlePass();
     try { Lobby.setMode(id); } catch (e) { }
   };
@@ -26512,6 +26512,39 @@ const Menus = (() => {
     if (s.list === 'contrails') { const c = CONTRAIL_COL[id] || CONTRAIL_COL.smoke; return `<svg class="og-ico" style="width:80px;height:60px" viewBox="0 0 80 60"><path d="M6 50 C 30 44, 40 22, 74 10" stroke="${c[1]}" stroke-width="12" fill="none" stroke-linecap="round" opacity=".7"/><path d="M6 50 C 30 44, 40 22, 74 10" stroke="${c[0]}" stroke-width="5" fill="none" stroke-linecap="round"/></svg>`; }
     if (s.list === 'emotes') return `<svg class="og-ico" style="width:70px;height:70px" viewBox="0 0 24 24"><circle cx="12" cy="4.5" r="2.6" fill="#fff"/><path d="M12 8v7M12 10l-5-3M12 10l5 3M12 15l-4 6M12 15l4 5" stroke="#fff" stroke-width="2.2" stroke-linecap="round" fill="none"/><path d="M19 3v5.5a1.6 1.6 0 11-1-1.5V4z" fill="#ffe34d"/></svg>`;
     return '';
+  }
+  function buildCodesPage() {
+    const pg = pages.codes; pg.innerHTML = '';
+    const panel = h('div', { class: 'og-panel', style: 'position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,92vw);padding:28px 30px;text-align:center' });
+    const title = h('div', { class: 'og-h2 og-t', text: 'REDEEM A CODE' });
+    const sub = h('div', { style: 'font:600 14px Segoe UI,Arial,sans-serif;opacity:.82;margin:10px 0 22px', text: 'Enter a secret code to unlock special rewards.' });
+    const input = h('input', { class: 'og-code-input', type: 'text', placeholder: 'ENTER CODE', autocomplete: 'off', spellcheck: 'false', maxlength: '32', style: 'display:block;box-sizing:border-box;width:100%;padding:15px 16px;margin:0 0 12px;border:2px solid rgba(110,210,255,.45);border-radius:8px;background:#071522;color:#fff;font:900 18px Segoe UI,Arial,sans-serif;text-align:center;letter-spacing:2px;outline:none' });
+    const status = h('div', { style: 'min-height:22px;margin:8px 0 14px;font:700 13px Segoe UI,Arial,sans-serif;opacity:.9' });
+    const redeem = btn('REDEEM CODE', () => {
+      if (input.value.trim() !== 'Wawa2667') {
+        status.textContent = 'Invalid code. Try again.';
+        status.style.color = '#ff7777';
+        return;
+      }
+      const owned = new Set(Save.data.owned || []);
+      let unlocked = 0;
+      for (const [category, items] of Object.entries(Chars.COSMETICS || {})) {
+        for (const item of items || []) {
+          const key = category + ':' + item.id;
+          if (!owned.has(key)) { owned.add(key); unlocked++; }
+        }
+      }
+      Save.data.owned = Array.from(owned);
+      Save.save();
+      status.textContent = 'CODE ACCEPTED — ALL COSMETICS UNLOCKED!';
+      status.style.color = '#79f2a4';
+      input.value = '';
+      M.refresh();
+      UI.toast('Wawa2667 redeemed! All cosmetics unlocked.');
+    }, 'og-btn yellow');
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') redeem.click(); });
+    panel.append(title, sub, input, redeem, status);
+    pg.appendChild(panel);
   }
   function buildLocker() {
     const pg = h('div', { class: 'page og-i' });
