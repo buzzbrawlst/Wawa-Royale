@@ -15544,6 +15544,11 @@ const Chars = (() => {
       { id: 'crown', name: 'Tiny Crown', rarity: 4, desc: 'A little gold crown for a very important pup.' },
       { id: 'bucket', name: 'Bucket Hat', rarity: 2, desc: 'A soft bucket hat.' },
       { id: 'party', name: 'Party Hat', rarity: 1, desc: 'A colourful cone party hat.' },
+      { id: 'ushanka', name: 'Frostguard Ushanka', rarity: 2, desc: 'A padded winter hat with soft ear flaps.' },
+      { id: 'mushroom', name: 'Mushroom Cap', rarity: 3, desc: 'A bright red spotted mushroom hat.' },
+      { id: 'pilot', name: 'Cloudpilot Helmet', rarity: 2, desc: 'A leather flight helmet with chunky goggles.' },
+      { id: 'starcap', name: 'Starlight Cap', rarity: 3, desc: 'A midnight cap with a shining star badge.' },
+      { id: 'frostcrown', name: 'Icebound Crown', rarity: 4, desc: 'A crown carved from shimmering ice.' },
     ],
     backblings: [
       { id: 'none', name: 'No Back Bling', rarity: 0, desc: 'Travel light.' },
@@ -15559,6 +15564,11 @@ const Chars = (() => {
       { id: 'reaper', name: 'Reaper', rarity: 3, desc: 'A long scythe with a silver crescent blade.' },
       { id: 'candy', name: 'Candy Axe', rarity: 3, desc: 'Peppermint striped and surprisingly sharp.' },
       { id: 'squeak', name: 'Pick Squeak', rarity: 2, desc: 'A squeaky toy hammer. Bonk.' },
+      { id: 'frostbite', name: 'Frostbite Splitter', rarity: 3, desc: 'A jagged crystalline axe with icy blue edges.' },
+      { id: 'moonblade', name: 'Moonlight', rarity: 4, desc: 'A crescent harvesting blade with a glowing core.' },
+      { id: 'starhammer', name: 'Starstruck', rarity: 2, desc: 'A chunky toy hammer stamped with a golden star.' },
+      { id: 'neonfang', name: 'Neon Fang', rarity: 4, desc: 'A twin-pronged energy pick with violet light.' },
+      { id: 'leafcutter', name: 'Leafcutter', rarity: 1, desc: 'A nature-themed axe with a wooden grip.' },
     ],
     gliders: [
       { id: 'default', name: 'Glider', rarity: 0, desc: 'The standard issue blue delta glider.' },
@@ -15566,6 +15576,10 @@ const Chars = (() => {
       { id: 'mako', name: 'Mako', rarity: 4, desc: 'A shark-nosed glider with a dorsal fin.' },
       { id: 'dragon', name: 'Dragon Wings', rarity: 4, desc: 'Leathery bat wings on a dark spine.' },
       { id: 'sunset', name: 'Sunset Parafoil', rarity: 2, desc: 'A striped retro parafoil.' },
+      { id: 'icewing', name: 'Glacier Glide', rarity: 4, desc: 'A translucent manta-shaped glider made of ice.' },
+      { id: 'cloud', name: 'Cloud Hopper', rarity: 3, desc: 'A fluffy cloud with tiny winglets.' },
+      { id: 'starlight', name: 'Star Sail', rarity: 2, desc: 'A midnight-blue kite scattered with stars.' },
+      { id: 'batwing', name: 'Night Raptor', rarity: 4, desc: 'A sleek dark glider with violet-lit wing bones.' },
     ],
     contrails: [
       { id: 'none', name: 'No Contrail', rarity: 0, desc: 'Just the wind.' },
@@ -16686,6 +16700,11 @@ const Chars = (() => {
       rings.unshift([-0.172, 0, 0, 0, 0.64]); rings.push([0.172, 0, 0, 0, 0.64]);
       loft(gb, rings, { seg: hi ? 16 : 8, axis: 'z', col: (x, y, z) => (Math.abs(z) > 0.12 ? YE : RED) });
     },
+    frostbite(gb, hi) { const ICE=0x8beaff, DEEP=0x2679bd; loft(gb,[[-0.15,0,0],[-0.12,0.025,0.025],[0.65,0.02,0.02],[0.72,0,0]],{seg:hi?10:6,col:(x,y)=>Math.abs(y)<0.08?DEEP:0x6b4c39}); sweep(gb,[[0,0.62,0.02],[0,0.76,-0.12],[0,0.68,-0.3],[0,0.48,-0.43]],t=>[0.08*(1-t)+0.005,0.012],{seg:hi?8:4,steps:hi?18:7,up:[0,0,1],col:ICE,glow:0.45}); },
+    moonblade(gb, hi) { loft(gb,[[-0.15,0,0],[-0.12,0.025,0.025],[0.78,0.02,0.02],[0.83,0,0]],{seg:hi?10:6,col:0x292c48}); sweep(gb,[[0,0.78,0.02],[0,0.9,-0.12],[0,0.85,-0.31],[0,0.68,-0.46]],t=>[0.07*(1-t)+0.004,0.014],{seg:hi?8:4,steps:hi?18:7,up:[0,0,1],colT:t=>t>0.45?0xe8eaff:0xa8b5ff,glow:0.35}); ellip(gb,[0,0.76,-0.02],[0.055,0.055,0.055],{seg:10,col:0xffdf8a,glow:0.8}); },
+    starhammer(gb, hi) { loft(gb,[[-0.15,0,0],[-0.12,0.025,0.025],[0.58,0.02,0.02],[0.64,0,0]],{seg:hi?10:6,col:0xd9a84c}); ellip(gb,[0,0.64,0],[0.2,0.15,0.15],{seg:hi?14:8,col:0x4a91e8}); ellip(gb,[0,0.64,-0.14],[0.11,0.11,0.035],{seg:10,col:0xffdf55}); },
+    neonfang(gb, hi) { loft(gb,[[-0.15,0,0],[-0.12,0.025,0.025],[0.72,0.02,0.02],[0.78,0,0]],{seg:hi?10:6,col:0x252538,glow:0.2}); for(const d of [-1,1]) sweep(gb,[[0,0.7,0],[0,0.78,d*0.16],[0,0.64,d*0.3]],t=>[0.045*(1-t)+0.004,0.015],{seg:hi?8:4,steps:hi?14:6,up:[0,1,0],col:0xc45cff,glow:0.9}); },
+    leafcutter(gb, hi) { loft(gb,[[-0.15,0,0],[-0.12,0.024,0.024],[0.68,0.02,0.02],[0.73,0,0]],{seg:hi?10:6,col:0x80542d}); sweep(gb,[[0,0.62,0],[0,0.76,-0.12],[0,0.82,-0.27],[0,0.72,-0.39]],t=>[0.09*(1-t)+0.004,0.018],{seg:hi?8:4,steps:hi?16:6,up:[0,0,1],colT:t=>t<0.5?0x4b9a45:0x9acb5c}); },
   };
 
   // ───────────────────────────────────────────── 10. gliders (static meshes) ────────────────────────────────
@@ -16767,6 +16786,10 @@ const Chars = (() => {
       if (!hi) for (const s of [-1, 1]) tube(gb, [s * 0.25, 0, 0], [s * 0.9, 0.85, 0], 0.01, 0xeeeeee, hi);
       return { handles: [[-0.22, 0, 0], [0.22, 0, 0]] };
     },
+    icewing(gb, hi) { const w=deltaWing(gb,hi,(x,y,z)=>Math.abs(x)<0.08?0xe9ffff:0x68dfff,0x1d78b8); tube(gb,w.nose,w.trail,0.018,0xbaf6ff,hi); for(const d of [-1,1]) tube(gb,w.nose,[d*w.tip[0],w.tip[1],w.tip[2]],0.014,0xe6ffff,hi); gliderFrame(gb,hi,0x286c98,0xd8fbff,0.96); return {handles:[[-0.22,0,0],[0.22,0,0]]}; },
+    cloud(gb, hi) { for(const [x,y,z,r] of [[0,0.78,0,0.42],[-0.3,0.7,0.02,0.27],[0.3,0.7,0.02,0.27],[-0.12,0.96,0,0.27],[0.15,0.95,0,0.26]]) ellip(gb,[x,y,z],[r,r*0.72,r*0.52],{seg:hi?14:8,col:0xf4f7ff}); for(const d of [-1,1]) { sweep(gb,[[d*0.25,0.78,0.05],[d*0.55,1.05,0.08],[d*0.78,1.12,0.1]],t=>[0.09*(1-t)+0.01,0.02],{seg:hi?8:4,steps:hi?12:5,up:[0,0,1],col:0xffffff}); } tube(gb,[-0.3,0,0],[0.3,0,0],0.016,0x7a8797,hi); return {handles:[[-0.22,0,0],[0.22,0,0]]}; },
+    starlight(gb, hi) { const w=deltaWing(gb,hi,(x,y,z)=>Math.abs(x)<0.07?0xffdf77:(Math.abs(x)>0.95?0x6f68c9:0x26305f),0x151b3a); for(const d of [-1,1]) tube(gb,w.nose,[d*w.tip[0],w.tip[1],w.tip[2]],0.014,0xffdf77,hi); for(const d of [-1,1]) ellip(gb,[d*0.55,0.92,-0.02],[0.055,0.055,0.018],{seg:8,col:0xffe27a,glow:0.8}); gliderFrame(gb,hi,0x202447,0xffdf77,0.96); return {handles:[[-0.22,0,0],[0.22,0,0]]}; },
+    batwing(gb, hi) { for(const d of [-1,1]) { const sh=[d*0.12,0.9,0], tip=[d*1.3,0.92,0.08], mid=[d*0.7,0.68,0.2]; tube(gb,sh,tip,0.035,0x171521,hi); tube(gb,sh,mid,0.03,0x171521,hi); sheet(gb,hi?7:4,hi?7:4,(u,v)=>{const x=d*(0.12+v*1.18),y=0.9+v*(u*0.22-(1-u)*0.2)-Math.sin(Math.PI*u)*v*0.16,z=0.08+v*0.08;return [x,y,z];},(u,v)=>[0,1,0],{col:0x38204f,thick:0.025}); } tube(gb,[-0.3,0,0],[0.3,0,0],0.016,0x292337,hi); return {handles:[[-0.22,0,0],[0.22,0,0]]}; },
   };
 
   // ───────────────────────────────────────────── 11. contrails ──────────────────────────────────────────────
@@ -16891,6 +16914,11 @@ const Chars = (() => {
     else if (id === 'crown') { add(new THREE.CylinderGeometry(0.11,0.14,0.09,5),0xf2c230,0,0.105,0.005); for(let i=0;i<5;i++){const a=i*Math.PI*2/5; add(new THREE.SphereGeometry(0.025,8,6),0xffe77a,Math.cos(a)*0.105,0.18,Math.sin(a)*0.105);} }
     else if (id === 'bucket') { add(new THREE.CylinderGeometry(0.115,0.13,0.11,18),0xe8b94f,0,0.115,0.005); add(new THREE.CylinderGeometry(0.18,0.18,0.025,18),0xd69a36,0,0.06,0.005); }
     else if (id === 'party') { add(new THREE.ConeGeometry(0.13,0.29,12),0xf05b9b,0,0.24,0.005); add(new THREE.SphereGeometry(0.035,8,6),0xffe34d,0,0.4,0.005); }
+    else if (id === 'ushanka') { add(new THREE.SphereGeometry(0.15,16,10),0x526d8c,0,0.12,0.005,1,0.62,1); add(new THREE.CylinderGeometry(0.15,0.15,0.035,16),0x344a66,0,0.055,0.005); for(const x of [-0.125,0.125]) add(new THREE.BoxGeometry(0.055,0.15,0.075),0x526d8c,x,0.025,0.005); add(new THREE.SphereGeometry(0.045,10,8),0xd9e8f5,0,0.245,0.005); }
+    else if (id === 'mushroom') { add(new THREE.CylinderGeometry(0.035,0.045,0.12,10),0xf5e6c8,0,0.12,0.005); add(new THREE.SphereGeometry(0.19,18,10),0xd9443e,0,0.22,0.005,1,0.48,1); for(const x of [-0.09,0,0.09]) add(new THREE.SphereGeometry(0.025,8,6),0xfff2df,x,0.29,0.005); }
+    else if (id === 'pilot') { add(new THREE.SphereGeometry(0.15,16,10),0x70452f,0,0.13,0.005,1,0.65,1); for(const x of [-0.105,0.105]) { add(new THREE.BoxGeometry(0.06,0.11,0.08),0x70452f,x,0.035,0.005); add(new THREE.TorusGeometry(0.052,0.014,6,12),0x30343a,x,0.12,-0.095); add(new THREE.BoxGeometry(0.09,0.012,0.025),0x30343a,x,0.12,-0.095); } }
+    else if (id === 'starcap') { add(new THREE.SphereGeometry(0.145,16,10,0,Math.PI*2,0,Math.PI/2),0x202b58,0,0.13,0.005,1,0.65,1); add(new THREE.BoxGeometry(0.23,0.025,0.15),0x111b3d,0,-0.005,-0.12); const star = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape().moveTo(0,0.045).lineTo(0.012,0.012).lineTo(0.045,0.012).lineTo(0.018,-0.008).lineTo(0.028,-0.04).lineTo(0,-0.02).lineTo(-0.028,-0.04).lineTo(-0.018,-0.008).lineTo(-0.045,0.012).lineTo(-0.012,0.012).closePath()),new THREE.MeshToonMaterial({color:0xffdf69})); star.position.set(0,0.13,-0.15); group.add(star); }
+    else if (id === 'frostcrown') { add(new THREE.CylinderGeometry(0.12,0.145,0.075,6),0x8de5f5,0,0.105,0.005); for(let i=0;i<6;i++){const a=i*Math.PI/3; add(new THREE.ConeGeometry(0.035,0.12,5),0xd7fbff,Math.cos(a)*0.105,0.19,Math.sin(a)*0.105); } }
     return group;
   }
 
