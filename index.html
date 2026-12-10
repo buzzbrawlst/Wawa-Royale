@@ -16815,6 +16815,36 @@ const Chars = (() => {
     };
   }
   for (const id of Object.keys(WAWA_COATS)) SKINS[id] = makeWawaSkin(id);
+  // Procedural cosmetic expansion: 120 additional Wawa coat styles, each with its own
+  // persistent catalogue ID and actual character-material colours (not placeholder cards).
+  const COAT_COLLECTIONS = [
+    ['Arctic', 195, 18, 0.76], ['Ember', 18, 82, 0.55], ['Lagoon', 190, 72, 0.53],
+    ['Orchid', 286, 58, 0.68], ['Forest', 118, 42, 0.38], ['Solar', 45, 92, 0.62],
+    ['Candy', 330, 72, 0.76], ['Stone', 215, 10, 0.52], ['Toxic', 86, 78, 0.49],
+    ['Royal', 255, 68, 0.48], ['Desert', 28, 48, 0.66], ['Neon', 165, 92, 0.56],
+  ];
+  const COAT_FINISHES = ['Frost','Pulse','Drift','Nova','Haze','Comet','Echo','Glacier','Rush','Dream'];
+  function coatHex(h, sat, light) {
+    h = ((h % 360) + 360) % 360; sat = clamp(sat, 0, 100) / 100; light = clamp(light, 0, 100) / 100;
+    const c = (1 - Math.abs(2 * light - 1)) * sat, x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = light - c / 2;
+    const rgb = h < 60 ? [c,x,0] : h < 120 ? [x,c,0] : h < 180 ? [0,c,x] : h < 240 ? [0,x,c] : h < 300 ? [x,0,c] : [c,0,x];
+    return rgb.map(v => Math.round((v + m) * 255));
+  }
+  function rgbHex(rgb) { return (rgb[0] << 16) | (rgb[1] << 8) | rgb[2]; }
+  for (let ci = 0; ci < COAT_COLLECTIONS.length; ci++) {
+    const [collection, baseHue, baseSat, baseLight] = COAT_COLLECTIONS[ci];
+    for (let vi = 0; vi < COAT_FINISHES.length; vi++) {
+      const id = 'wawa_' + collection.toLowerCase() + '_' + COAT_FINISHES[vi].toLowerCase();
+      const hue = baseHue + (vi - 4.5) * 3.8;
+      const sat = baseSat - (vi % 3) * 5;
+      const light = clamp(baseLight + ((vi % 5) - 2) * 0.045, 0.25, 0.82) * 100;
+      const coat = rgbHex(coatHex(hue, sat, light));
+      WAWA_COATS[id] = { coat, muzzle: rgbHex(coatHex(hue, Math.max(8, sat - 28), Math.min(0.92, light / 100 + 0.18) * 100)), inner: rgbHex(coatHex(hue, Math.max(12, sat - 12), Math.max(0.12, light / 100 - 0.22) * 100)) };
+      SKINS[id] = makeWawaSkin(id);
+      COSMETICS.skins.push({ id, name: collection + ' ' + COAT_FINISHES[vi], rarity: 1 + ((ci * 3 + vi) % 4), desc: 'A unique ' + collection.toLowerCase() + ' coat finish for Wawa.' });
+    }
+  }
+
 
   /** Narrow greyhound skull, long muzzle, folded ears and a small dark nose. */
   function buildWawaHead(H, skin) {
