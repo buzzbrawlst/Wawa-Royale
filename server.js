@@ -48,7 +48,8 @@ function cleanLoadout(input) {
   const out = {};
   for (const slot of ['skin','hat','backbling','pickaxe','glider','contrail']) {
     const id = source[slot];
-    out[slot] = typeof id === 'string' && COSMETICS[slot].has(id) ? id : FALLBACK[slot];
+    const expandedWawaSkin = slot === 'skin' && typeof id === 'string' && /^wawa_(arctic|ember|lagoon|orchid|forest|solar|candy|stone|toxic|royal|desert|neon)_(frost|pulse|drift|nova|haze|comet|echo|glacier|rush|dream)$/.test(id);
+    out[slot] = typeof id === 'string' && (COSMETICS[slot].has(id) || expandedWawaSkin) ? id : FALLBACK[slot];
   }
   const emotes = Array.isArray(source.emotes) ? source.emotes.slice(0, 4) : FALLBACK.emotes;
   out.emotes = emotes.map(id => typeof id === 'string' && COSMETICS.emote.has(id) ? id : null);
