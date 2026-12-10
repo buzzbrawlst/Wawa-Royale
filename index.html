@@ -14442,6 +14442,18 @@ const Weapons = (() => {
   W.currentSpread = (a, it) => currentSpread(a, it, statsOf(it), ws(a), false);
   /** Remove every projectile (match reset). */
   W.clearProjectiles = () => { for (let i = W.projectiles.length - 1; i >= 0; i--) removeProjectile(i); };
+  W.showRemoteShot = (owner, shot) => {
+    if(!owner||!shot||!shot.origin||!shot.dir)return false;
+    const v=shot.origin,d=shot.dir;
+    if(![v.x,v.y,v.z,d.x,d.y,d.z].every(Number.isFinite))return false;
+    const origin=new THREE.Vector3(v.x,v.y,v.z),dir=new THREE.Vector3(d.x,d.y,d.z);
+    if(dir.lengthSq()<0.5)return false;dir.normalize();
+    const muzzle=origin.clone().addScaledVector(dir,0.55),end=origin.clone().addScaledVector(dir,Math.min(120,shot.range||100));
+    const id=String(shot.weapon||'ar');
+    if(distToListener(origin)<FX_DIST){FX.muzzleFlash(muzzle,dir,(MUZZLE_SCALE[id]||1)*(shot.suppressed?0.4:1));FX.tracer(muzzle,end,id==='sniper'?0xdfe8ff:0xffe9a0);}
+    const distance=distToListener(origin);if(distance<SOUND_DIST)Sound.gun(id,origin,{local:false,suppressed:!!shot.suppressed,dist:distance});
+    return true;
+  };
   W.spawnRemoteShockwave = (owner, position, velocity, fuse = 1.05) => {
     if (!owner || !position || !velocity || ![position.x, position.y, position.z, velocity.x, velocity.y, velocity.z].every(Number.isFinite)) return null;
     const pos = new THREE.Vector3(position.x, position.y, position.z);
@@ -27352,8 +27364,8 @@ Game.boot().catch(e => {
         socket.on('playerProfile',d=>{if(d?.id===remoteId&&remote)remote.name=String(d.name||'Teammate').slice(0,18);});
         socket.on('matchStarted',d=>{if(d?.mode==='duos')begin('duos',true).catch(e=>setStatus(e.message));});
         socket.on('playerState',receiveState);
-        socket.on('weaponState',d=>{if(d?.from===remoteId&&remote)remote.onlineWeaponState=d.payload||null;});
-        socket.on('combatAction',d=>{if(d?.from===remoteId&&remote&&d.payload?.type==='shockwaveThrow'){const p=d.payload;window.OG.Weapons.spawnRemoteShockwave(remote,p.position,p.velocity,p.fuse);}});
+        socket.on('weaponState',d=>{if(d?.from===remoteId&&remote){remote.onlineWeaponState=d.payload||null;syncRemoteWeapon(d.payload);}});
+        socket.on('combatAction',d=>{if(d?.from!==remoteId||!remote)return;const p=d.payload||{};if(p.type==='shockwaveThrow')window.OG.Weapons.spawnRemoteShockwave(remote,p.position,p.velocity,p.fuse);else if(p.type==='weaponShot')window.OG.Weapons.showRemoteShot(remote,p);});
         socket.on('buildPlaced',receiveBuild);
         socket.on('buildDamaged',receiveBuildDamage);
         socket.on('buildDestroyed',receiveBuildDestroyed);
@@ -27390,7 +27402,18 @@ Game.boot().catch(e => {
     try{O.Motor.placeOnGround(remote,me.pos.x+5,me.pos.z+5);}catch(e){remote.pos.set(me.pos.x+5,me.pos.y,me.pos.z+5);}
     remote.prevPos.copy(remote.pos);remote.renderPos.copy(remote.pos);
     if(activeMode==='duos')createTeamBadge();
+    if(peerProfile?.weapon)syncRemoteWeapon(peerProfile.weapon);
     setStatus(activeMode==='duos'?'Teammate connected':'Friend connected');
+  }
+  function syncRemoteWeapon(state){
+    if(!remote||!state||typeof state.id!=='string')return;
+    const O=window.OG, inv=remote.inv;
+    let item=inv.slots.find(it=>it&&it.id===state.id);
+    if(!item){item=O.Items.make(state.id,0,1);if(!item||item.def?.kind!=='weapon')return;inv.slots[0]=item;}
+    const maxMag=item.def.stats?.[item.rarity]?.mag||item.def.stats?.[0]?.mag||999;
+    if(Number.isFinite(state.mag))item.mag=Math.max(0,Math.min(maxMag,Math.floor(state.mag)));
+    inv.sel=0;O.Inventory.select(remote,inv.slots.indexOf(item)+1);O.Weapons._onSelect(remote);
+    remote.onlineWeaponState=state;
   }
   function applyRemoteLoadout(loadout){
     if(!remote||!loadout)return;
@@ -27496,8 +27519,8 @@ Game.boot().catch(e => {
     const onlineStyle=document.createElement('style');onlineStyle.textContent=`@media(max-width:900px){#online-party-mount{left:10px!important;right:10px!important;top:auto!important;bottom:82px!important;width:auto!important;max-height:42%!important}#online-party-mount>section{padding:9px!important}#online-party-mount button,#online-party-mount input,#online-party-mount select{font-size:12px!important}}@media(min-width:901px){#online-party-mount{max-height:calc(100% - 380px)!important}}@media(orientation:portrait) and (max-width:900px){#online-party-mount{position:relative!important;left:auto!important;right:auto!important;top:auto!important;bottom:auto!important;width:calc(100% - 20px)!important;max-height:none!important;margin:10px!important}#online-party-mount>section{max-height:none!important}}`;
     document.head.appendChild(onlineStyle);
     window.OG.Events.on('loadoutChanged',()=>{if(roomCode&&socket?.connected)socket.emit('setCosmetics',window.OG.Save.loadout);});
-    window.OG.Events.on('weaponFired',ev=>{if(roomCode&&socket?.connected&&ev?.actor===window.OG.Actors.player)socket.emit('weaponState',{id:ev.weapon||ev.item?.id,slot:'primary',reloading:false});});
-    window.OG.Events.on('weaponReload',ev=>{if(roomCode&&socket?.connected&&ev?.actor===window.OG.Actors.player)socket.emit('weaponState',{id:ev.item?.id||ev.item?.weapon||'unknown',slot:'primary',reloading:true});});
+    window.OG.Events.on('weaponFired',ev=>{if(roomCode&&socket?.connected&&ev?.actor===window.OG.Actors.player){socket.emit('weaponState',{id:ev.weapon||ev.item?.id,slot:'primary',mag:ev.item?.mag,reloading:false});if(ev.origin&&ev.dir)socket.emit('combatAction',{type:'weaponShot',weapon:ev.weapon||ev.item?.id,origin:{x:ev.origin.x,y:ev.origin.y,z:ev.origin.z},dir:{x:ev.dir.x,y:ev.dir.y,z:ev.dir.z},suppressed:!!ev.suppressed});}});
+    window.OG.Events.on('weaponReload',ev=>{if(roomCode&&socket?.connected&&ev?.actor===window.OG.Actors.player)socket.emit('weaponState',{id:ev.item?.id||ev.item?.weapon||'unknown',slot:'primary',mag:ev.item?.mag,reloading:true});});
     window.OG.Events.on('shockwaveThrown',ev=>{if(roomCode&&socket?.connected&&ev?.actor===window.OG.Actors.player)socket.emit('combatAction',{type:'shockwaveThrow',position:{x:ev.position.x,y:ev.position.y,z:ev.position.z},velocity:{x:ev.velocity.x,y:ev.velocity.y,z:ev.velocity.z},fuse:ev.fuse});});
     window.OG.Loop.addSystem('onlineTeamMarker',()=>updateTeamBadge(),96);
     window.OG.Events.on('buildPlaced',({piece,actor})=>{
