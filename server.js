@@ -78,6 +78,7 @@ function cleanWeaponState(input) {
     id,
     slot: ['primary','secondary','melee','consumable'].includes(input.slot) ? input.slot : 'primary',
     ammo: Number.isFinite(input.ammo) ? Math.max(0, Math.min(999, Math.floor(input.ammo))) : null,
+    mag: Number.isFinite(input.mag) ? Math.max(0, Math.min(200, Math.floor(input.mag))) : null,
     reloading: !!input.reloading
   };
 }
