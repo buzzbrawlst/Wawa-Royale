@@ -27457,7 +27457,7 @@ Game.boot().catch(e => {
         socket.on('peerLeft',d=>{if(d?.id)removeRemote(d.id);else removeRemote();setStatus('A player left the room');});
         socket.on('playerCosmetics',d=>{const actor=remoteActors.get(d?.id);if(actor){actor.loadout=d.loadout;try{window.OG.Chars.detach(actor);window.OG.Chars.attach(actor);}catch(e){}}});
         socket.on('playerProfile',d=>{const actor=remoteActors.get(d?.id);if(actor)actor.name=String(d.name||'Player').slice(0,18);});
-        socket.on('matchStarted',d=>{if(d?.mode==='duos')begin('duos',true,d.seed).catch(e=>setStatus(e.message));});
+        socket.on('matchStarted',d=>{if(d?.mode==='duos'||d?.mode==='1v1')begin(d.mode,true,d.seed).catch(e=>setStatus(e.message));});
         socket.on('playerState',receiveState);
         socket.on('weaponState',d=>{const actor=remoteActors.get(d?.from);if(actor){actor.onlineWeaponState=d.payload||null;syncRemoteWeapon(d.payload,actor);}});
         socket.on('combatAction',d=>{const actor=remoteActors.get(d?.from);if(!actor)return;const p=d.payload||{};if(p.type==='shockwaveThrow')window.OG.Weapons.spawnRemoteShockwave(actor,p.position,p.velocity,p.fuse);else if(p.type==='weaponShot')window.OG.Weapons.showRemoteShot(actor,p);});
@@ -27495,7 +27495,7 @@ Game.boot().catch(e => {
   }
   function addRemote(profile){
     const id=typeof profile==='string'?profile:profile?.id;
-    if(!roomCode||!id||remoteId===id)return;
+    if(!roomCode||!id||remoteActors.has(id))return;
     peerProfile=typeof profile==='object'?profile:{id};
     const O=window.OG,me=O.Actors.player;
     if(!me){window.__onlinePending=window.__onlinePending||[];window.__onlinePending.push(profile);return;}
@@ -27549,7 +27549,7 @@ Game.boot().catch(e => {
     const count=Number.isFinite(data?.players)?data.players:members.length;
     if(data?.hostId&&socket?.id)isPartyLeader=data.hostId===socket.id;
     partyLabel.textContent=names.length?('PARTY  '+names.join('  +  ')):'Waiting for teammate…';
-    if(startDuos){startDuos.style.display=(activeMode==='duos'||modeSel?.value==='duos')&&isPartyLeader?'block':'none';startDuos.disabled=count!==2;startDuos.style.opacity=startDuos.disabled?'.45':'1';}
+    if(startDuos){const mode=activeMode||modeSel?.value;const eligible=mode==='duos'?count===2:mode==='1v1'?count>=2&&count<=4:false;startDuos.style.display=(mode==='duos'||mode==='1v1')&&isPartyLeader?'block':'none';startDuos.textContent=mode==='duos'?'START DUOS':'START MATCH';startDuos.disabled=!eligible;startDuos.style.opacity=startDuos.disabled?'.45':'1';}
   }
   function removeRemote(id=null){
     const O=window.OG;
@@ -27624,12 +27624,12 @@ Game.boot().catch(e => {
     const join=css(node('button','JOIN'),'padding:9px 13px;background:#273e56;color:white;border:1px solid #6aa8d8;border-radius:5px;font-weight:900;cursor:pointer;');row.append(codeInput,join);
     codeLabel=css(node('div','Not in a room'),'margin-top:10px;padding:9px;background:#111d2b;border-radius:5px;text-align:center;letter-spacing:1px;');
     partyLabel=css(node('div','No party yet'),'margin-top:8px;padding:9px;background:#10243a;border:1px solid #3a6d91;border-radius:5px;text-align:center;font-size:11px;letter-spacing:.4px;');
-    startDuos=css(node('button','START DUOS'),'display:none;width:100%;padding:10px;margin-top:8px;background:#168bd0;color:#fff;border:0;border-radius:5px;font-weight:900;cursor:pointer;');
+    startDuos=css(node('button','START MATCH'),'display:none;width:100%;padding:10px;margin-top:8px;background:#168bd0;color:#fff;border:0;border-radius:5px;font-weight:900;cursor:pointer;');
     const leave=css(node('button','LEAVE ROOM'),'display:none;width:100%;padding:9px;margin-top:8px;background:#7b2632;color:#fff;border:0;border-radius:5px;font-weight:900;cursor:pointer;');
     
-    create.onclick=async()=>{try{await connect();socket.emit('createRoom',{mode:modeSel.value,name:'Player',loadout:window.OG.Save.loadout},async r=>{if(!r||!r.ok){setStatus(r?.error||'Room creation failed');return;}showCode(r.code);leave.style.display='block';socket.emit('setCosmetics',window.OG.Save.loadout);if(r.mode==='duos'){activeMode='duos';isPartyLeader=!!r.host;setStatus('Duos party created — share the code');updateParty(r);}else{setStatus('Room created — share the code');await begin(r.mode);}});}catch(e){setStatus(e.message);}};
-    join.onclick=async()=>{try{await connect();socket.emit('joinRoom',{code:codeInput.value,name:'Player',loadout:window.OG.Save.loadout},async r=>{if(!r||!r.ok){setStatus(r?.error||'Could not join');return;}showCode(r.code);leave.style.display='block';socket.emit('setCosmetics',window.OG.Save.loadout);if(r.mode==='duos'){activeMode='duos';isPartyLeader=false;setStatus('Joined Duos party — waiting for leader');updateParty(r);}else{setStatus('Joining room…');await begin(r.mode);}});}catch(e){setStatus(e.message);}};
-    startDuos.onclick=()=>{if(!socket?.connected)return;socket.emit('startMatch',{},r=>{if(!r?.ok)setStatus(r?.error||'Could not start Duos');else setStatus('Starting Duos…');});};
+    create.onclick=async()=>{try{await connect();socket.emit('createRoom',{mode:modeSel.value,name:'Player',loadout:window.OG.Save.loadout},async r=>{if(!r||!r.ok){setStatus(r?.error||'Room creation failed');return;}showCode(r.code);leave.style.display='block';socket.emit('setCosmetics',window.OG.Save.loadout);if(r.mode==='duos'||r.mode==='1v1'){activeMode=r.mode;isPartyLeader=!!r.host;setStatus('Party created — share the room code');updateParty(r);}else{setStatus('Room created — share the code');await begin(r.mode);}});}catch(e){setStatus(e.message);}};
+    join.onclick=async()=>{try{await connect();socket.emit('joinRoom',{code:codeInput.value,name:'Player',loadout:window.OG.Save.loadout},async r=>{if(!r||!r.ok){setStatus(r?.error||'Could not join');return;}showCode(r.code);leave.style.display='block';socket.emit('setCosmetics',window.OG.Save.loadout);if(r.mode==='duos'||r.mode==='1v1'){activeMode=r.mode;isPartyLeader=!!r.host;setStatus('Joined party — waiting for the host to start');updateParty(r);}else{setStatus('Joining room…');await begin(r.mode);}});}catch(e){setStatus(e.message);}};
+    startDuos.onclick=()=>{if(!socket?.connected)return;socket.emit('startMatch',{},r=>{if(!r?.ok)setStatus(r?.error||'Could not start match');else setStatus('Starting match…');});};
     leave.onclick=()=>{if(socket)socket.emit('leaveRoom');showCode(null);leave.style.display='none';removeRemote();try{window.OG.Game.returnToLobby({noSummary:true});}catch(e){}setStatus('Left room');};
     panel.append(title,status,modeSel,create,row,codeLabel,partyLabel,startDuos,leave);
     const onlineMount=document.getElementById('online-party-mount');
@@ -27652,7 +27652,7 @@ Game.boot().catch(e => {
     });
     window.OG.Events.on('actorDamaged',ev=>{
       const me=window.OG.Actors.player;
-      if(!roomCode||!socket?.connected||!remote||!ev||ev.target!==remote||ev.source!==me||!(ev.amount>0))return;
+      if(!roomCode||!socket?.connected||!ev||!remoteActors.has(ev.target?.id)||ev.source!==me||!(ev.amount>0))return;
       const type=['bullet','explosion','melee'].includes(ev.type)?ev.type:'bullet';
       socket.emit('playerDamage',{amount:Math.min(150,ev.amount),weapon:String(ev.weapon||'Weapon').slice(0,40),head:!!ev.head,type});
     });
