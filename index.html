@@ -27437,7 +27437,7 @@ Game.boot().catch(e => {
 // PRIVATE ONLINE ROOMS — movement and building sync.
 (() => {
   const SERVER='https://wawa-royale-multiplayer.onrender.com';
-  let socket=null,roomCode=null,remote=null,remoteId=null,ready=false,acc=0,activeMode=null,teamBadge=null,peerProfile=null,isPartyLeader=false;
+  let socket=null,roomCode=null,remote=null,remoteId=null,remoteActors=new Map(),ready=false,acc=0,activeMode=null,teamBadge=null,peerProfile=null,isPartyLeader=false;
   let panel,status,codeLabel,modeSel,codeInput,partyLabel,startDuos;
   const node=(tag,txt)=>{const n=document.createElement(tag);if(txt!==undefined)n.textContent=txt;return n;};
   const css=(n,s)=>(n.style.cssText=s,n);
@@ -27454,13 +27454,13 @@ Game.boot().catch(e => {
         socket.on('disconnect',()=>setStatus('Connection lost — reconnecting…'));
         socket.on('peerJoined',d=>{if(window.OG.ready)addRemote(d.player||{id:d.id});updateParty(d);});
         socket.on('roomState',d=>{updateParty(d);for(const p of (d.peers||[]))addRemote(p);});
-        socket.on('peerLeft',d=>{if(!d?.id||d.id===remoteId)removeRemote();setStatus('The other player left');});
-        socket.on('playerCosmetics',d=>{if(d?.id===remoteId){peerProfile=Object.assign({},peerProfile||{}, {id:d.id,loadout:d.loadout});applyRemoteLoadout(d.loadout);}});
-        socket.on('playerProfile',d=>{if(d?.id===remoteId&&remote)remote.name=String(d.name||'Teammate').slice(0,18);});
+        socket.on('peerLeft',d=>{if(d?.id)removeRemote(d.id);else removeRemote();setStatus('A player left the room');});
+        socket.on('playerCosmetics',d=>{const actor=remoteActors.get(d?.id);if(actor){actor.loadout=d.loadout;try{window.OG.Chars.detach(actor);window.OG.Chars.attach(actor);}catch(e){}}});
+        socket.on('playerProfile',d=>{const actor=remoteActors.get(d?.id);if(actor)actor.name=String(d.name||'Player').slice(0,18);});
         socket.on('matchStarted',d=>{if(d?.mode==='duos')begin('duos',true,d.seed).catch(e=>setStatus(e.message));});
         socket.on('playerState',receiveState);
-        socket.on('weaponState',d=>{if(d?.from===remoteId&&remote){remote.onlineWeaponState=d.payload||null;syncRemoteWeapon(d.payload);}});
-        socket.on('combatAction',d=>{if(d?.from!==remoteId||!remote)return;const p=d.payload||{};if(p.type==='shockwaveThrow')window.OG.Weapons.spawnRemoteShockwave(remote,p.position,p.velocity,p.fuse);else if(p.type==='weaponShot')window.OG.Weapons.showRemoteShot(remote,p);});
+        socket.on('weaponState',d=>{const actor=remoteActors.get(d?.from);if(actor){actor.onlineWeaponState=d.payload||null;syncRemoteWeapon(d.payload,actor);}});
+        socket.on('combatAction',d=>{const actor=remoteActors.get(d?.from);if(!actor)return;const p=d.payload||{};if(p.type==='shockwaveThrow')window.OG.Weapons.spawnRemoteShockwave(actor,p.position,p.velocity,p.fuse);else if(p.type==='weaponShot')window.OG.Weapons.showRemoteShot(actor,p);});
         socket.on('buildPlaced',receiveBuild);
         socket.on('buildEdited',receiveBuildEdited);
         socket.on('buildDamaged',receiveBuildDamage);
@@ -27499,33 +27499,33 @@ Game.boot().catch(e => {
     peerProfile=typeof profile==='object'?profile:{id};
     const O=window.OG,me=O.Actors.player;
     if(!me){window.__onlinePending=window.__onlinePending||[];window.__onlinePending.push(profile);return;}
-    removeRemote();remoteId=id;
+    if(remoteActors.has(id))return;remoteId=remoteId||id;
     const loadout=profile&&typeof profile==='object'&&profile.loadout?profile.loadout:{skin:'default',hat:'none',backbling:'none',pickaxe:'default',glider:'default',contrail:'none',emotes:['dance']};
-    remote=new O.Actor({name:(profile&&profile.name)||'Teammate',isPlayer:false,team:activeMode==='duos'?me.team:me.team+100000,loadout});
-    remote.isBot=false;remote.flags.onlineRemote=true;
-    O.Actors.add(remote);O.Inventory.create(remote);
-    remote.inv.mats.wood=999;remote.inv.mats.brick=999;remote.inv.mats.metal=999;
-    try{O.Chars.attach(remote);}catch(e){}
-    try{O.Motor.placeOnGround(remote,me.pos.x+5,me.pos.z+5);}catch(e){remote.pos.set(me.pos.x+5,me.pos.y,me.pos.z+5);}
-    remote.prevPos.copy(remote.pos);remote.renderPos.copy(remote.pos);
+    const actor=new O.Actor({name:(profile&&profile.name)||'Player',isPlayer:false,team:activeMode==='duos'?me.team:me.team+100000+remoteActors.size,loadout});
+    actor.isBot=false;actor.flags.onlineRemote=true;
+    O.Actors.add(actor);O.Inventory.create(actor);
+    actor.inv.mats.wood=999;actor.inv.mats.brick=999;actor.inv.mats.metal=999;
+    try{O.Chars.attach(actor);}catch(e){}
+    const offset=5+remoteActors.size*3;try{O.Motor.placeOnGround(actor,me.pos.x+offset,me.pos.z+5);}catch(e){actor.pos.set(me.pos.x+offset,me.pos.y,me.pos.z+5);}
+    actor.prevPos.copy(actor.pos);actor.renderPos.copy(actor.pos);remoteActors.set(id,actor);if(!remote)remote=actor;
     if(activeMode==='duos')createTeamBadge();
-    if(peerProfile?.weapon)syncRemoteWeapon(peerProfile.weapon);
+    if(profile?.weapon)syncRemoteWeapon(profile.weapon,actor);
     setStatus(activeMode==='duos'?'Teammate connected':'Friend connected');
   }
-  function syncRemoteWeapon(state){
-    if(!remote||!state||typeof state.id!=='string')return;
-    const O=window.OG, inv=remote.inv;
+  function syncRemoteWeapon(state,actor=remote){
+    if(!actor||!state||typeof state.id!=='string')return;
+    const O=window.OG, inv=actor.inv;
     let item=inv.slots.find(it=>it&&it.id===state.id);
     if(!item){item=O.Items.make(state.id,0,1);if(!item||item.def?.kind!=='weapon')return;inv.slots[0]=item;}
     const maxMag=item.def.stats?.[item.rarity]?.mag||item.def.stats?.[0]?.mag||999;
     if(Number.isFinite(state.mag))item.mag=Math.max(0,Math.min(maxMag,Math.floor(state.mag)));
-    inv.sel=0;O.Inventory.select(remote,inv.slots.indexOf(item)+1);O.Weapons._onSelect(remote);
-    remote.onlineWeaponState=state;
+    inv.sel=0;O.Inventory.select(actor,inv.slots.indexOf(item)+1);O.Weapons._onSelect(actor);
+    actor.onlineWeaponState=state;
   }
-  function applyRemoteLoadout(loadout){
-    if(!remote||!loadout)return;
-    remote.loadout=loadout;
-    try{window.OG.Chars.detach(remote);window.OG.Chars.attach(remote);}catch(e){}
+  function applyRemoteLoadout(loadout,id=remoteId){
+    const actor=remoteActors.get(id);if(!actor||!loadout)return;
+    actor.loadout=loadout;
+    try{window.OG.Chars.detach(actor);window.OG.Chars.attach(actor);}catch(e){}
   }
   function createTeamBadge(){
     if(teamBadge)return;
@@ -27551,27 +27551,28 @@ Game.boot().catch(e => {
     partyLabel.textContent=names.length?('PARTY  '+names.join('  +  ')):'Waiting for teammate…';
     if(startDuos){startDuos.style.display=(activeMode==='duos'||modeSel?.value==='duos')&&isPartyLeader?'block':'none';startDuos.disabled=count!==2;startDuos.style.opacity=startDuos.disabled?'.45':'1';}
   }
-  function removeRemote(){
+  function removeRemote(id=null){
     const O=window.OG;
-    if(remote){try{O.Chars.detach(remote);}catch(e){}try{O.Actors.remove(remote);}catch(e){}}
-    remote=null;remoteId=null;
+    const ids=id?[id]:[...remoteActors.keys()];
+    for(const key of ids){const actor=remoteActors.get(key);if(!actor)continue;try{O.Chars.detach(actor);}catch(e){}try{O.Actors.remove(actor);}catch(e){}remoteActors.delete(key);}
+    if(id===null){remote=null;remoteId=null;}else if(remoteId===id){remoteId=remoteActors.keys().next().value||null;remote=remoteId?remoteActors.get(remoteId):null;}
     if(teamBadge)teamBadge.style.display='none';
   }
   function sendState(){
-    if(!roomCode||!socket||!socket.connected||!remote)return;
+    if(!roomCode||!socket||!socket.connected)return;
     const a=window.OG.Actors.player;if(!a)return;
     socket.emit('playerState',{x:a.pos.x,y:a.pos.y,z:a.pos.z,yaw:a.yaw,pitch:a.pitch||0,state:a.state,crouch:a.crouch,sprinting:a.sprinting,hp:a.hp,shield:a.shield,alive:a.alive});
   }
   function receiveState(msg){
-    if(!roomCode||!remote||msg.from!==remoteId)return;
+    if(!roomCode)return;const actor=remoteActors.get(msg?.from);if(!actor)return;
     const d=msg.payload||{};if(![d.x,d.y,d.z,d.yaw].every(Number.isFinite))return;
-    remote.prevPos.copy(remote.pos);remote.pos.set(d.x,d.y,d.z);remote.renderPos.copy(remote.pos);
-    remote.yaw=d.yaw;remote.bodyYaw=d.yaw;remote.pitch=Number(d.pitch)||0;
-    remote.crouch=!!d.crouch;remote.sprinting=!!d.sprinting;
-    if(Number.isFinite(d.hp))remote.hp=Math.max(0,Math.min(remote.maxHp||100,d.hp));
-    if(Number.isFinite(d.shield))remote.shield=Math.max(0,Math.min(remote.maxShield||100,d.shield));
-    if(typeof d.alive==='boolean')remote.alive=d.alive;
-    if(d.state&&['ground','knocked','dead','bus','skydive','glide'].includes(d.state))remote.state=d.state;
+    actor.prevPos.copy(actor.pos);actor.pos.set(d.x,d.y,d.z);actor.renderPos.copy(actor.pos);
+    actor.yaw=d.yaw;actor.bodyYaw=d.yaw;actor.pitch=Number(d.pitch)||0;
+    actor.crouch=!!d.crouch;actor.sprinting=!!d.sprinting;
+    if(Number.isFinite(d.hp))actor.hp=Math.max(0,Math.min(actor.maxHp||100,d.hp));
+    if(Number.isFinite(d.shield))actor.shield=Math.max(0,Math.min(actor.maxShield||100,d.shield));
+    if(typeof d.alive==='boolean')actor.alive=d.alive;
+    if(d.state&&['ground','knocked','dead','bus','skydive','glide'].includes(d.state))actor.state=d.state;
   }
   function buildData(piece){
     const b=piece&&piece.build;
@@ -27584,28 +27585,28 @@ Game.boot().catch(e => {
     return list.find(p=>p&&p.build&&p.alive&&p.build.type===b.type&&p.build.ix===b.ix&&p.build.iy===b.iy&&p.build.iz===b.iz&&(b.type==='ramp'||p.build.dir===b.dir))||null;
   }
   function receivePlayerDamage(msg){
-    if(!roomCode||!remote||!msg||msg.from!==remoteId)return;
+    if(!roomCode||!msg)return;const source=remoteActors.get(msg.from);if(!source)return;
     const d=msg.payload||{},me=window.OG.Actors.player;
     if(!me||!Number.isFinite(d.amount)||d.amount<=0||d.amount>150)return;
-    try{window.OG.Combat.damage(me,Math.round(d.amount),{source:remote,weapon:String(d.weapon||'Online').slice(0,40),head:!!d.head,type:['bullet','explosion','melee'].includes(d.type)?d.type:'bullet'});}catch(e){}
+    try{window.OG.Combat.damage(me,Math.round(d.amount),{source,weapon:String(d.weapon||'Online').slice(0,40),head:!!d.head,type:['bullet','explosion','melee'].includes(d.type)?d.type:'bullet'});}catch(e){}
   }
   function receiveBuildDamage(msg){
-    if(!remote||!msg||msg.from!==remoteId)return;const d=msg.payload||{},piece=findRemoteBuild(d.build);
+    const source=remoteActors.get(msg?.from);if(!source)return;const d=msg.payload||{},piece=findRemoteBuild(d.build);
     if(!piece||!Number.isFinite(d.amount)||d.amount<=0)return;
-    try{window.OG.Props.damage(piece,Math.min(1000,d.amount),{source:remote,type:'bullet',weapon:'Online'});}catch(e){}
+    try{window.OG.Props.damage(piece,Math.min(1000,d.amount),{source,type:'bullet',weapon:'Online'});}catch(e){}
   }
   function receiveBuildDestroyed(msg){
-    if(!remote||!msg||msg.from!==remoteId)return;const piece=findRemoteBuild((msg.payload||{}).build);
-    if(piece)try{window.OG.Props.destroy(piece,{source:remote,cause:'online'});}catch(e){}
+    const source=remoteActors.get(msg?.from);if(!source)return;const piece=findRemoteBuild((msg.payload||{}).build);
+    if(piece)try{window.OG.Props.destroy(piece,{source,cause:'online'});}catch(e){}
   }
   function receiveBuild(msg){
-    if(!remote||!msg||msg.from!==remoteId)return;
+    const source=remoteActors.get(msg?.from);if(!source)return;
     const b=(msg.payload||{}).build;
     if(!b||!['wall','floor','ramp','cone'].includes(b.type))return;
-    try{window.OG.Build.placeAt(remote,b.type,b.ix,b.iy,b.iz,b.dir,b.mat,b.oy);}catch(e){}
+    try{window.OG.Build.placeAt(source,b.type,b.ix,b.iy,b.iz,b.dir,b.mat,b.oy);}catch(e){}
   }
   function receiveBuildEdited(msg){
-    if(!remote||!msg||msg.from!==remoteId)return;
+    if(!remoteActors.has(msg?.from))return;
     const b=(msg.payload||{}).build,piece=findRemoteBuild(b);
     if(!piece||!b.shape)return;
     try{window.OG.Build.editShape(piece,b.shape);}catch(e){}
