@@ -16870,37 +16870,34 @@ const Chars = (() => {
 
 
   /** Narrow greyhound skull, long muzzle, folded ears and a small dark nose. */
-  function buildWawaHead(H, skin) {
+  function buildWawaHead(H, skin, style = 'rose') {
     const c = WAWA_COATS[skin] || WAWA_COATS.default;
     const { hi } = H, [hx, hy, hz] = HEAD_C;
     const seg = hi ? 16 : 8, rows = hi ? 9 : 5;
     // Long, slim skull and tapered muzzle, facing the game's -Z forward direction.
     H.ellip([hx, hy + 0.006, hz], [0.142, 0.176, 0.205], { seg, rows, col: c.coat, w: HEAD });
-    H.ellip([hx, hy - 0.058, hz - 0.155], [0.079, 0.067, 0.155], { seg, rows, col: c.muzzle, w: HEAD });
-    H.ellip([hx, hy - 0.043, hz - 0.292], [0.044, 0.032, 0.034], { seg: hi ? 10 : 6, rows: hi ? 6 : 4, col: 0x292326, w: HEAD });
+    // Refined Italian-greyhound profile: narrower bridge, gently tapered muzzle and a distinct rounded nose.
+    H.ellip([hx, hy - 0.045, hz - 0.135], [0.071, 0.061, 0.145], { seg, rows, col: c.muzzle, w: HEAD });
+    H.ellip([hx, hy - 0.071, hz - 0.235], [0.052, 0.039, 0.082], { seg, rows: hi ? 6 : 4, col: c.muzzle, w: HEAD });
+    H.ellip([hx, hy - 0.043, hz - 0.316], [0.035, 0.027, 0.026], { seg: hi ? 12 : 7, rows: hi ? 7 : 4, col: 0x211b1c, w: HEAD });
     // Soft lower jaw and mouth line.
     H.ellip([hx, hy - 0.112, hz - 0.178], [0.061, 0.025, 0.105], { seg, rows: hi ? 6 : 4, col: c.muzzle, w: HEAD });
     if (hi) H.sweep([[hx - 0.044, hy - 0.108, hz - 0.251], [hx, hy - 0.12, hz - 0.26], [hx + 0.044, hy - 0.108, hz - 0.251]],
       0.0035, { seg: 5, steps: 5, col: 0x49383a, w: HEAD, up: [0, 1, 0] });
-    // Long, soft folded greyhound ears hanging down beside the head.
+    // Expressive but restrained eyes, placed high on the narrow greyhound skull.
     for (const side of [-1, 1]) {
-      H.sweep([
-        [hx + side * 0.105, hy + 0.105, hz + 0.015],
-        [hx + side * 0.17, hy - 0.005, hz + 0.025],
-        [hx + side * 0.205, hy - 0.13, hz + 0.055],
-        [hx + side * 0.185, hy - 0.245, hz + 0.085],
-      ], t => [0.057 * (1 - 0.35 * t), 0.034 * (1 - 0.22 * t)], {
-        seg: hi ? 8 : 5, steps: hi ? 9 : 5, col: c.coat, w: HEAD, up: [0, 0, 1],
-      });
-      if (hi) H.ellip([hx + side * 0.078, hy + 0.045, hz - 0.145], [0.041, 0.045, 0.019], {
-        seg: 8, rows: 5, col: 0x211b1c, w: HEAD,
-      });
+      H.ellip([hx + side * 0.082, hy + 0.045, hz - 0.137], [0.025, 0.032, 0.014], { seg: hi ? 10 : 6, rows: hi ? 6 : 4, col: 0x211b1c, w: HEAD });
+      if (hi) H.ellip([hx + side * 0.087, hy + 0.057, hz - 0.149], [0.007, 0.009, 0.005], { seg: 6, rows: 4, col: 0xffffff, w: HEAD });
     }
-    if (hi) {
-      // Tiny highlights keep the Wawa expression readable at game distance.
-      for (const side of [-1, 1]) H.ellip([hx + side * 0.078, hy + 0.052, hz - 0.163], [0.014, 0.016, 0.008], {
-        seg: 6, rows: 4, col: 0xffffff, w: HEAD,
-      });
+    // Italian greyhound ears are small, fine and folded back into a rose shape — not long drooping hound ears.
+    for (const side of [-1, 1]) {
+      if (style === 'floppy') {
+        H.sweep([[hx + side * 0.105, hy + 0.105, hz + 0.015],[hx + side * 0.17, hy + 0.045, hz + 0.045],[hx + side * 0.205, hy - 0.045, hz + 0.075],[hx + side * 0.19, hy - 0.13, hz + 0.09]], t => [0.045 * (1 - 0.25*t), 0.027], { seg: hi ? 8 : 5, steps: hi ? 8 : 5, col: c.coat, w: HEAD, up: [0,0,1] });
+      } else if (style === 'upright') {
+        H.sweep([[hx + side * 0.09, hy + 0.105, hz + 0.015],[hx + side * 0.12, hy + 0.19, hz + 0.035],[hx + side * 0.15, hy + 0.255, hz + 0.07]], t => [0.045 * (1-t*0.75), 0.025 * (1-t*0.65)], { seg: hi ? 8 : 5, steps: hi ? 8 : 5, col: c.coat, w: HEAD, up: [0,0,1] });
+      } else {
+        H.sweep([[hx + side * 0.095, hy + 0.105, hz + 0.02],[hx + side * 0.16, hy + 0.14, hz + 0.055],[hx + side * 0.205, hy + 0.105, hz + 0.085],[hx + side * 0.19, hy + 0.045, hz + 0.1]], t => [0.052 * (1-t*0.65), 0.03 * (1-t*0.5)], { seg: hi ? 8 : 5, steps: hi ? 8 : 5, col: c.coat, w: HEAD, up: [0,0,1] });
+      }
     }
   }
 
@@ -16986,11 +16983,11 @@ const Chars = (() => {
   // ───────────────────────────────────────────── 13. geometry caches ────────────────────────────────────────
   const geoCache = new Map();
   /** Outfit geometry (body + head + accessories) for a skin at LOD 0 (high) / 1 (low). Shared by all users. */
-  function bodyGeo(skin, lod) {
-    const key = 'body|' + skin + '|' + lod; let g = geoCache.get(key); if (g) return g;
+  function bodyGeo(skin, lod, headStyle = 'rose') {
+    const key = 'body|' + skin + '|' + headStyle + '|' + lod; let g = geoCache.get(key); if (g) return g;
     const def = SKINS[skin] || SKINS.default, gb = new GB(true), H = makeH(gb, lod, def);
     buildBodyCore(H);
-    buildWawaHead(H, skin);
+    buildWawaHead(H, skin, headStyle);
     if (def.build) def.build(H);
     g = gb.toGeometry(); g.userData.skin = skin; geoCache.set(key, g); return g;
   }
@@ -17837,6 +17834,7 @@ const Chars = (() => {
       l = Object.assign({}, DEFAULT_LOADOUT, l || {});
       this.loadout = l;
       this.skin = SKINS[l.skin] ? l.skin : 'default';
+      this.headStyle = ['rose','floppy','upright'].includes(l.headStyle) ? l.headStyle : 'rose';
       this.bbId = BACKBLINGS[l.backbling] ? l.backbling : 'none';
       if (this.hatObj) { this.bones[HEAD].remove(this.hatObj); this.hatObj = null; }
       this.hatId = (COSMETICS.hats || []).some(h => h.id === l.hat) ? l.hat : 'none';
@@ -17852,8 +17850,8 @@ const Chars = (() => {
     }
     /** Show the high (0) or low (1) detail mesh; backbling only when reasonably near. */
     applyLod(lod, d) {
-      if (lod === 0 && this.geoHi !== this.skin) { this.meshHi.geometry = bodyGeo(this.skin, 0); this.geoHi = this.skin; }
-      if (lod === 1 && this.geoLo !== this.skin) { this.meshLo.geometry = bodyGeo(this.skin, 1); this.geoLo = this.skin; }
+      if (lod === 0 && this.geoHi !== this.skin + '|' + this.headStyle) { this.meshHi.geometry = bodyGeo(this.skin, 0, this.headStyle); this.geoHi = this.skin + '|' + this.headStyle; }
+      if (lod === 1 && this.geoLo !== this.skin + '|' + this.headStyle) { this.meshLo.geometry = bodyGeo(this.skin, 1, this.headStyle); this.geoLo = this.skin + '|' + this.headStyle; }
       const bbLod = lod === 0 ? 0 : 1, bbKey = this.bbId + '|' + bbLod;
       if (this.geoBB !== bbKey) { const g = backblingGeo(this.bbId, bbLod); this.meshBB.geometry = g || EMPTY_GEO; this.geoBB = bbKey; }
       this.meshHi.visible = lod === 0; this.meshLo.visible = lod === 1;
@@ -26552,13 +26550,25 @@ const Menus = (() => {
   }
   function buildLocker() {
     const pg = h('div', { class: 'page og-i' });
+    const styleRow = h('div', { class: 'og-row', style: 'justify-content:flex-end;margin:0 0 12px' });
+    const styleNames = { rose: 'Rose-fold', floppy: 'Soft-fold', upright: 'Upright' };
+    const styleBtn = btn('Wawa Style: ' + styleNames[Save.loadout.headStyle || 'rose'], () => {
+      const styles = ['rose','floppy','upright'];
+      const current = styles.indexOf(Save.loadout.headStyle || 'rose');
+      const next = styles[(current + 1) % styles.length];
+      Save.setLoadout('headStyle', next);
+      styleBtn.textContent = 'Wawa Style: ' + styleNames[next];
+      try { Lobby.preview && Lobby.preview.setLoadout(Save.loadout); } catch (e) {}
+      UI.toast('Wawa style changed to ' + styleNames[next]);
+    }, 'og-btn yellow');
+    styleRow.appendChild(styleBtn);
     const grid = h('div', { class: 'og-locker' });
     for (const s of SLOTS) {
       const el = h('div', { class: 'og-lslot', on: { click: () => { sfx('ui_click'); openLockerGrid(s); }, mouseenter: () => sfx('ui_hover', 0.3) } }, h('div', { class: 'cap', text: s.label }), h('div', { class: 'art' }), h('div', { class: 'nm' }));
       lockerSlotEl[s.key] = el; grid.appendChild(el);
     }
     lockerGrid = h('div', { class: 'og-grid og-panel', style: 'display:none' });
-    pg.append(grid, lockerGrid);
+    pg.append(styleRow, grid, lockerGrid);
     return pg;
   }
   function artFor(s, id, big) {
