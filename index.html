@@ -24630,9 +24630,11 @@ const Game = (() => {
   function resolveOpts(o = {}) {
     let mode = String(o.mode || DEV.mode || Settings.get('mode') || 'solo').toLowerCase();
     if (!MODES.includes(mode)) mode = 'solo';
-    // Pick a fresh map for each normal match; Creative is map-free.
+    // Resolve the seed before the map so both members of an online Duos party get the same route/map.
+    let seed = o.seed !== undefined ? +o.seed : DEV.seed !== undefined ? +DEV.seed : (Math.random() * 1e9) | 0;
+    if (!Number.isFinite(seed)) seed = 1;
     let map = 'wawa';
-    if (mode !== 'playground') map = MAP_PRESETS[Math.floor(Math.random() * MAP_PRESETS.length)].id;
+    if (mode !== 'playground') map = U.rng(seed).pick(MAP_PRESETS).id;
     let bots = o.bots !== undefined ? +o.bots : DEV.bots !== undefined ? +DEV.bots : DEV.dev ? 10 : +Settings.get('botCount');
     if (!Number.isFinite(bots)) bots = 99; bots = U.clamp(Math.round(bots), 0, 99);
     if (mode === 'playground') bots = 0; // Creative is a private island with no NPCs.
@@ -24640,12 +24642,11 @@ const Game = (() => {
     if (mode === 'zonewars') bots = Math.min(bots, 24);
     let islandTime = o.islandTime !== undefined ? +o.islandTime : DEV.island !== undefined ? +DEV.island : +Settings.get('islandTimer');
     if (!Number.isFinite(islandTime) || islandTime <= 0) islandTime = 60; islandTime = U.clamp(islandTime, 1, 900);
-    let seed = o.seed !== undefined ? +o.seed : DEV.seed !== undefined ? +DEV.seed : (Math.random() * 1e9) | 0;
-    if (!Number.isFinite(seed)) seed = 1;
     const mm = o.matchmakingTime !== undefined ? +o.matchmakingTime : DEV.mm !== undefined ? +DEV.mm : 2.2;
     return {
       mode, map, bots, islandTime, seed, matchmakingTime: Number.isFinite(mm) ? U.clamp(mm, 0, 10) : 2.2,
       skipMatchmaking: !!o.skipMatchmaking, skipIsland: !!o.skipIsland,
+      onlineDuos: !!o.onlineDuos,
       noStorm: !!o.noStorm || devFlag('nostorm') || mode === 'playground',
     };
   }
@@ -24748,7 +24749,9 @@ const Game = (() => {
     G.playerTeam = player.team;
     Actors.add(player);
     const names = namePool(c.bots);
-    let slot = 1;   // members already in the current team
+    // In online Duos the remote human is the player's teammate, so the first AI must start
+    // a separate enemy team instead of creating a third member on the local player's team.
+    let slot = c.onlineDuos && c.mode === 'duos' ? G.teamSize : 1;
     for (let i = 0; i < c.bots; i++) {
       let team;
       if (teamMode) { if (slot >= G.teamSize) { teamId++; slot = 0; } team = teamId; slot++; }
@@ -27453,11 +27456,12 @@ Game.boot().catch(e => {
         socket.on('peerLeft',d=>{if(!d?.id||d.id===remoteId)removeRemote();setStatus('The other player left');});
         socket.on('playerCosmetics',d=>{if(d?.id===remoteId){peerProfile=Object.assign({},peerProfile||{}, {id:d.id,loadout:d.loadout});applyRemoteLoadout(d.loadout);}});
         socket.on('playerProfile',d=>{if(d?.id===remoteId&&remote)remote.name=String(d.name||'Teammate').slice(0,18);});
-        socket.on('matchStarted',d=>{if(d?.mode==='duos')begin('duos',true).catch(e=>setStatus(e.message));});
+        socket.on('matchStarted',d=>{if(d?.mode==='duos')begin('duos',true,d.seed).catch(e=>setStatus(e.message));});
         socket.on('playerState',receiveState);
         socket.on('weaponState',d=>{if(d?.from===remoteId&&remote){remote.onlineWeaponState=d.payload||null;syncRemoteWeapon(d.payload);}});
         socket.on('combatAction',d=>{if(d?.from!==remoteId||!remote)return;const p=d.payload||{};if(p.type==='shockwaveThrow')window.OG.Weapons.spawnRemoteShockwave(remote,p.position,p.velocity,p.fuse);else if(p.type==='weaponShot')window.OG.Weapons.showRemoteShot(remote,p);});
         socket.on('buildPlaced',receiveBuild);
+        socket.on('buildEdited',receiveBuildEdited);
         socket.on('buildDamaged',receiveBuildDamage);
         socket.on('buildDestroyed',receiveBuildDestroyed);
         socket.on('playerDamage',receivePlayerDamage);
@@ -27467,10 +27471,21 @@ Game.boot().catch(e => {
       document.head.appendChild(sc);
     });
   }
-  async function begin(mode,fromServer=false){
+  async function begin(mode,fromServer=false,seed=null){
     const O=window.OG;activeMode=mode;
     const gameMode=mode==='freebuild'?'playground':mode==='duos'?'duos':'boxfights';
-    await O.Game.startMatch({mode:gameMode,bots:0,skipMatchmaking:true,skipIsland:true,noStorm:true,matchmakingTime:0});
+    const onlineDuos=mode==='duos';
+    await O.Game.startMatch({
+      mode:gameMode,
+      bots:onlineDuos?97:0,
+      seed:Number.isFinite(seed)?seed:undefined,
+      onlineDuos,
+      skipMatchmaking:true,
+      skipIsland:!onlineDuos,
+      noStorm:!onlineDuos,
+      islandTime:60,
+      matchmakingTime:0
+    });
     O.Combat.enabled=mode!=='freebuild';
     if(mode==='freebuild')O.Build.infiniteMats=true;
     setStatus(mode==='freebuild'?'Free Build room ready':mode==='duos'?'Duos match ready':'1v1 online build duel ready');
@@ -27555,9 +27570,14 @@ Game.boot().catch(e => {
     if(Number.isFinite(d.hp))remote.hp=Math.max(0,Math.min(remote.maxHp||100,d.hp));
     if(Number.isFinite(d.shield))remote.shield=Math.max(0,Math.min(remote.maxShield||100,d.shield));
     if(typeof d.alive==='boolean')remote.alive=d.alive;
-    if(d.state&&['ground','knocked','dead','skydive','glide'].includes(d.state))remote.state=d.state;
+    if(d.state&&['ground','knocked','dead','bus','skydive','glide'].includes(d.state))remote.state=d.state;
   }
-  function buildData(piece){const b=piece&&piece.build;return b?{type:b.type,ix:b.ix,iy:b.iy,iz:b.iz,dir:b.dir,mat:b.mat,oy:b.oy}:null;}
+  function buildData(piece){
+    const b=piece&&piece.build;
+    if(!b)return null;
+    return {type:b.type,ix:b.ix,iy:b.iy,iz:b.iz,dir:b.dir,mat:b.mat,oy:b.oy,
+      shape:b.shape?JSON.parse(JSON.stringify(b.shape)):null};
+  }
   function findRemoteBuild(b){
     if(!b)return null;const list=window.OG.Build.list||[];
     return list.find(p=>p&&p.build&&p.alive&&p.build.type===b.type&&p.build.ix===b.ix&&p.build.iy===b.iy&&p.build.iz===b.iz&&p.build.dir===b.dir)||null;
@@ -27582,6 +27602,12 @@ Game.boot().catch(e => {
     const b=(msg.payload||{}).build;
     if(!b||!['wall','floor','ramp','cone'].includes(b.type))return;
     try{window.OG.Build.placeAt(remote,b.type,b.ix,b.iy,b.iz,b.dir,b.mat,b.oy);}catch(e){}
+  }
+  function receiveBuildEdited(msg){
+    if(!remote||!msg||msg.from!==remoteId)return;
+    const b=(msg.payload||{}).build,piece=findRemoteBuild(b);
+    if(!piece||!b.shape)return;
+    try{window.OG.Build.editShape(piece,b.shape);}catch(e){}
   }
   function install(){
     if(ready)return;if(!window.OG||!window.OG.ready){setTimeout(install,300);return;}ready=true;
@@ -27617,6 +27643,10 @@ Game.boot().catch(e => {
     window.OG.Events.on('buildPlaced',({piece,actor})=>{
       if(!roomCode||!socket||!socket.connected||actor!==window.OG.Actors.player||!piece?.build)return;
       socket.emit('buildPlaced',{build:buildData(piece)});
+    });
+    window.OG.Events.on('buildEdited',({piece,actor})=>{
+      if(!roomCode||!socket?.connected||actor!==window.OG.Actors.player||!piece?.build)return;
+      socket.emit('buildEdited',{build:buildData(piece)});
     });
     window.OG.Events.on('actorDamaged',ev=>{
       const me=window.OG.Actors.player;
