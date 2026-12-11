@@ -24020,7 +24020,8 @@ const BattleBus = (() => {
     // riders follow the bus (the ONLY place besides spawns where actor.pos is written directly)
     B.riders.length = 0;
     for (const a of Actors.list) {
-      if (a.state !== 'bus') continue;
+      // The remote teammate follows their own client's authoritative bus coordinates.
+      if (a.state !== 'bus' || a.flags?.onlineRemote) continue;
       B.riders.push(a);
       a.pos.set(B.pos.x, B.pos.y + RIDER_Y, B.pos.z); a.vel.copy(B.vel);
       a.onGround = false; a.fallFromY = a.pos.y; a.airT = 0;
