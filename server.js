@@ -17,10 +17,10 @@ const ROOM_TTL = 6 * 60 * 60 * 1000;
 // item before it is stored or broadcast; clients never choose another player's loadout.
 const COSMETICS = {
   skin: new Set(['default','ninja','raven','llama','skull','banana','knight','camo','raptor','cuddle']),
-  hat: new Set(['none','beanie','cap','crown','bucket','party']),
+  hat: new Set(['none','beanie','cap','crown','bucket','party','ushanka','mushroom','pilot','starcap','frostcrown']),
   backbling: new Set(['none','cape','shield','pack','wings','llama']),
-  pickaxe: new Set(['default','raider','reaper','candy','squeak']),
-  glider: new Set(['default','umbrella','mako','dragon','sunset']),
+  pickaxe: new Set(['default','raider','reaper','candy','squeak','frostbite','moonblade','starhammer','neonfang','leafcutter']),
+  glider: new Set(['default','umbrella','mako','dragon','sunset','icewing','cloud','starlight','batwing']),
   contrail: new Set(['none','smoke','sparkle','fire','rainbow','lightning']),
   emote: new Set(['dance','floss','robot','wave','takethel','hype','salute'])
 };
@@ -64,7 +64,7 @@ function cleanPlayerState(input) {
     x: n(input.x, 0, -2000, 2000), y: n(input.y, 0, -250, 2500),
     z: n(input.z, 0, -2000, 2000), yaw: n(input.yaw, 0, -Math.PI * 8, Math.PI * 8),
     pitch: n(input.pitch, 0, -Math.PI / 2, Math.PI / 2),
-    state: ['ground','knocked','dead','skydive','glide'].includes(input.state) ? input.state : 'ground',
+    state: ['ground','knocked','dead','bus','skydive','glide'].includes(input.state) ? input.state : 'ground',
     crouch: !!input.crouch, sprinting: !!input.sprinting,
     hp: n(input.hp, 100, 0, 100), shield: n(input.shield, 0, 0, 100),
     alive: typeof input.alive === 'boolean' ? input.alive : true,
