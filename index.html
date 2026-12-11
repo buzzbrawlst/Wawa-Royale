@@ -24634,7 +24634,7 @@ const Game = (() => {
     let seed = o.seed !== undefined ? +o.seed : DEV.seed !== undefined ? +DEV.seed : (Math.random() * 1e9) | 0;
     if (!Number.isFinite(seed)) seed = 1;
     let map = 'wawa';
-    if (mode !== 'playground') map = U.rng(seed).pick(MAP_PRESETS).id;
+    if (mode !== 'playground' && !(o.onlineDuos && mode === 'duos')) map = U.rng(seed).pick(MAP_PRESETS).id;
     let bots = o.bots !== undefined ? +o.bots : DEV.bots !== undefined ? +DEV.bots : DEV.dev ? 10 : +Settings.get('botCount');
     if (!Number.isFinite(bots)) bots = 99; bots = U.clamp(Math.round(bots), 0, 99);
     if (mode === 'playground') bots = 0; // Creative is a private island with no NPCs.
@@ -27580,7 +27580,7 @@ Game.boot().catch(e => {
   }
   function findRemoteBuild(b){
     if(!b)return null;const list=window.OG.Build.list||[];
-    return list.find(p=>p&&p.build&&p.alive&&p.build.type===b.type&&p.build.ix===b.ix&&p.build.iy===b.iy&&p.build.iz===b.iz&&p.build.dir===b.dir)||null;
+    return list.find(p=>p&&p.build&&p.alive&&p.build.type===b.type&&p.build.ix===b.ix&&p.build.iy===b.iy&&p.build.iz===b.iz&&(b.type==='ramp'||p.build.dir===b.dir))||null;
   }
   function receivePlayerDamage(msg){
     if(!roomCode||!remote||!msg||msg.from!==remoteId)return;
