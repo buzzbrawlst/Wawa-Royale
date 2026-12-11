@@ -164,12 +164,13 @@ io.on('connection', socket => {
   });
   socket.on('startMatch', (_data = {}, reply = () => {}) => {
     const room = rooms.get(socket.data.room);
-    if (!room || room.mode !== 'duos') return reply({ ok: false, error: 'This room is not a Duos party.' });
+    if (!room || !['duos','1v1'].includes(room.mode)) return reply({ ok: false, error: 'This room does not support party matchmaking.' });
     if (room.hostId !== socket.id) return reply({ ok: false, error: 'Only the party leader can start the match.' });
-    if (room.players.size !== 2) return reply({ ok: false, error: 'Waiting for your teammate to join.' });
+    const enoughPlayers = room.mode === 'duos' ? room.players.size === 2 : room.players.size >= 2 && room.players.size <= 4;
+    if (!enoughPlayers) return reply({ ok: false, error: room.mode === 'duos' ? 'Waiting for your teammate to join.' : 'At least two players are needed to start.' });
     room.started = true;
     room.updatedAt = Date.now();
-    io.to(room.code).emit('matchStarted', { mode: 'duos', seed: room.seed });
+    io.to(room.code).emit('matchStarted', { mode: room.mode, seed: room.seed });
     reply({ ok: true });
   });
   socket.on('setRoomMap', ({ map } = {}) => {
