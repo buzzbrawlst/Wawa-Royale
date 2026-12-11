@@ -128,7 +128,8 @@ io.on('connection', socket => {
     const room = rooms.get(code);
     if (!room) return reply({ ok: false, error: 'Room not found.' });
     if (room.started) return reply({ ok: false, error: 'That match has already started.' });
-    if (room.players.size >= 2) return reply({ ok: false, error: 'That room is full.' });
+    const capacity = room.mode === 'duos' ? 2 : 4;
+    if (room.players.size >= capacity) return reply({ ok: false, error: `That room is full (${capacity} players max).` });
     join(socket, room, reply, { name, loadout });
   });
   function join(sock, room, reply, profile = {}) {
